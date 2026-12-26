@@ -116,7 +116,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
     <label for="smo">Arm smoothing</label><input id="smo" type="range" min="0" max="1" step=".05" value=".35" title="Left: instant. Right: smoothest">
     <label for="neck">Head turn limit</label><input id="neck" type="range" min="15" max="80" step="5" value="50" title="How far your head can turn away from your body, in degrees">
     <label for="skin">Your fur</label><input id="skin" type="color" value="#b8dbff">
-    <label for="reach">Arm reach</label><input id="reach" type="range" min="1" max="2.4" step=".1" value="1.8">
+    <label for="reach">Arm reach</label><input id="reach" type="range" min="1" max="4.5" step=".1" value="1.8">
     <label for="tsens">Turn speed</label><input id="tsens" type="range" min=".4" max="2" step=".1" value="1">
   </div></details>
   <details><summary>Controls</summary>
@@ -157,6 +157,7 @@ const CFG = {
   fistOn: .58,       // how curled your fingers must be to grab a rope (0 open, 1 tight fist)
   fistOff: .4,       // ...and how open to let go
   throwPower: 1.35,
+  maxReach: .95,     // the furthest your hands can go, times the Arm reach setting (1.8 gives about 1.9 m forward)
   ropeReach: .65,    // how close your hand must be to a rope to catch it
   turnMax: 4.2,      // spin speed with your head turned all the way
 };
@@ -370,7 +371,7 @@ function stepMe(dt){
     for(let i=0;i<3;i++){h.off[i]+=(h.want[i]-h.off[i])*k;h.u[i]+=((h.off[i]-o[i])/dt-h.u[i])*ku}
     const T=handWorld(h);
     if(h.rope||(h.near&&(h.fist||me.hands.some(q=>q.rope)))){h.on=false;h.pos=h.rope?T:sweep(h.pos,T).p;continue}                            // this hand is on a rope: see hangOn
-    const was=h.on;if(len(sub(T,h.pos))>1.6)h.pos=resolve(T,HR,me.p[1]).p;
+    const was=h.on;if(len(sub(T,h.pos))>4)h.pos=resolve(T,HR,me.p[1]).p;
     let q=sweep(h.pos,T);
     if(!q.n&&was){const e=resolve(sub(T,mul(h.n,.02)),HR,me.p[1]);if(e.n)q={p:T,n:e.n}}     // within 2 cm still counts as touching, so contact doesn't flicker
     if(q.n){h.on=true;h.n=q.n;const deep=dot(sub(T,q.p),q.n);h.pos=resolve(sub(T,mul(q.n,deep)),HR,me.p[1]).p;h.at=h.pos;
@@ -389,7 +390,7 @@ function stepMe(dt){
     const pn=dot(t.push,t.n);if(g?pn>.8:pn>1.5&&t.h.age>.07){const w=Math.min(pn*CFG.jumpPush,g&&!both?1.1:CFG.maxJump),cur=dot(v,t.n);if(w>cur)v=add(v,mul(t.n,w-cur))}   // shove off = jump
     let p=flat(t.push,t.n),sp=len(p);
     if(mode==='cam'){t.h.vague=clamp((t.h.vague||0)+(NOW-fin[me.hands.indexOf(t.h)].t>350?dt*3:-dt*3),0,1);           // guessing where this hand is: wobbles don't count as pushes
-      const cut=((me.beat||0)>.42?.12:.42)+((me.beat||0)>.42?1:2.7)*t.h.vague,q=Math.max(0,sp-cut);p=mul(p,sp?q/sp:0);sp=q}
+      const cut=Math.max(1,$('reach').value/1.8)*(((me.beat||0)>.42?.12:.42)+((me.beat||0)>.42?1:2.7)*t.h.vague),q=Math.max(0,sp-cut);p=mul(p,sp?q/sp:0);sp=q}
     if(sp<.35)still++;
     const isBack=dot(p,ff)<-.2*sp;
     if(g){if(sp<.45||(isBack&&!backOK))continue}                  // swinging forward again: slide, don't brake
@@ -401,7 +402,7 @@ function stepMe(dt){
     else if(cur>0&&want>cur*.6)drive=drive||lifts}
   if(mode==='cam'&&$('easy').value==='1'){
     const sw=me.sw=me.sw||{y:0,z:0,ly:0,hy:0,lz:0,hz:0},q=1-Math.exp(-dt*22);                  // left hand minus right hand, and how wide that swings
-    const py=sw.y,pz=sw.z;sw.y+=(HL.off[1]-HR2.off[1]-sw.y)*q;sw.z+=(HL.off[2]-HR2.off[2]-sw.z)*q;
+    const py=sw.y,pz=sw.z;const lg=Math.max(1,$('reach').value/1.8);sw.y+=((HL.off[1]-HR2.off[1])/lg-sw.y)*q;sw.z+=((HL.off[2]-HR2.off[2])/lg-sw.z)*q;      // judged by your real arms, not the longer game arms
     sw.ly=Math.min(sw.y,sw.ly+dt*.45);sw.hy=Math.max(sw.y,sw.hy-dt*.45);sw.lz=Math.min(sw.z,sw.lz+dt*.45);sw.hz=Math.max(sw.z,sw.hz-dt*.45);
     me.vague=clamp((me.vague||0)+(fin.filter(f=>NOW-f.t>350).length>1?dt*3:-dt*3),0,1);      // both hands out of sight: only believe big swings
     const wide=clamp((Math.hypot(sw.hy-sw.ly,sw.hz-sw.lz)-.2-.22*me.vague)/.16,0,1),beat=Math.hypot(sw.y-py,sw.z-pz)/dt/2*wide;
@@ -706,11 +707,11 @@ function applyFingers(dt){
 const slack=(i,z,dt)=>{if($('dep').value==='0')return 0;let q=filt.lazy[i];if(q===null)q=z;const e=z-q,w=.014;if(Math.abs(e)>w)q=z-Math.sign(e)*w;return filt.lazy[i]=q};
 let floorFix=0,fLo=0,fHi=0;
 function applyCam(dt){
-  if(!raw?.S||!cal)return;const g=+$('reach').value,SMO=+$('smo').value,SM1=.7+SMO*.9;
+  if(!raw?.S||!cal)return;const g=+$('reach').value,far=clamp(g*CFG.maxReach,1.5,4),SMO=+$('smo').value,SM1=.7+SMO*.9;
   for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*.6,.03,.08),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,.12)+T,.12)*CFG.lead,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*ah,-.13,.13),T*SM1,(.012+.05*SMO)*(k===2?1.25:1),dt));   // where the hand is now, not where the camera last saw it
     h.lost=seen[i]||raw.ok?.[i]?0:(h.lost||0)+dt;const down=r[1]-c[1]-floorFix;h.dn=down;
     if(h.lost>.5)h.want=[i?.45:-.45,-.35,.4];                  // really can't tell where this arm is: relax it
-    else if(!h.lost)h.want=[clamp(r[0]*g*.9,-1.2,1.2),clamp(CFG.floorAt+down*g*(down<0?1.2:1),-1.15,1.2),clamp(.62+slack(i,r[2]-c[2],dt)*g,-.35,1.4)]}
+    else if(!h.lost)h.want=[clamp(r[0]*g*.9,-far,far),clamp(CFG.floorAt+down*g*(down<0?1.2:1),-1.15,far),clamp(.62+slack(i,r[2]-c[2],dt)*g,-.35,far+.2)]}
   /* the ground follows you: if you slouch or lean until your strokes float above the snow (or never lift off it), it slides to fit */
   const L0=me.hands[0],R0=me.hands[1],lo=Math.min(L0.dn,R0.dn),hi=Math.max(L0.dn,R0.dn),busy=Math.abs(L0.u[2]-R0.u[2])+Math.abs(L0.u[1]-R0.u[1])>.9&&!me.lift&&!L0.rope&&!R0.rope;
   fLo=Math.min(lo,fLo+dt*.05);fHi=Math.max(hi,fHi-dt*.05);
