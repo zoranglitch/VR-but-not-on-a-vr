@@ -111,6 +111,8 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
     <label for="nb">Computer yetis</label><input id="nb" type="range" min="0" max="7" step="1" value="7">
     <label for="diff">Yeti speed</label><select id="diff"><option value="2.1">Sleepy</option><option value="2.8" selected>Awake</option><option value="3.8">Hungry</option></select>
     <label for="tq">Tracking</label><select id="tq"><option value="lite" selected>Smoothest</option><option value="full">Most accurate body (needs a fast computer)</option></select>
+    <label for="dep">Hand distance</label><select id="dep"><option value="1" selected>On: reach forward and back</option><option value="0">Off: hands stay at one distance</option></select>
+    <label for="easy">Running</label><select id="easy"><option value="1" selected>Easy: swinging your arms runs</option><option value="0">Real: only ground pushes count</option></select>
     <label for="smo">Arm smoothing</label><input id="smo" type="range" min="0" max="1" step=".05" value=".35" title="Left: instant. Right: smoothest">
     <label for="neck">Head turn limit</label><input id="neck" type="range" min="15" max="80" step="5" value="50" title="How far your head can turn away from your body, in degrees">
     <label for="skin">Your fur</label><input id="skin" type="color" value="#b8dbff">
@@ -381,10 +383,14 @@ function stepMe(dt){
      forward, leaning, or a tracking glitch never moves you back, and pushing forward always works. */
   const floor=touch.filter(t=>t.n[1]>.6),shove=mode==='key'?!!(key.KeyS||key.ArrowDown||pad.y>.5):floor.length>1&&floor.every(t=>dot(t.push,ff)<-.8);
   me.back=shove?(me.back||0)+dt:0;const backOK=me.back>.16&&dot(v,ff)<.6;
+  const [HL,HR2]=me.hands,both=mode==='key'||(HL.u[1]<-1&&HR2.u[1]<-1);                    // one hand landing hard is a step, two together is a jump
   for(const t of touch){const g=t.n[1]>.6;g?ground=true:wall=true;if(!g)me.wall=.45;
     const more=t.need-dot(c,t.n);if(more>0)c=add(c,mul(t.n,more));                    // keep the hand out of the surface
-    const pn=dot(t.push,t.n);if(g?pn>.8:pn>1.5&&t.h.age>.07){const w=Math.min(pn*CFG.jumpPush,CFG.maxJump),cur=dot(v,t.n);if(w>cur)v=add(v,mul(t.n,w-cur))}   // shove off = jump
-    let p=flat(t.push,t.n);const sp=len(p);if(sp<.35)still++;
+    const pn=dot(t.push,t.n);if(g?pn>.8:pn>1.5&&t.h.age>.07){const w=Math.min(pn*CFG.jumpPush,g&&!both?1.1:CFG.maxJump),cur=dot(v,t.n);if(w>cur)v=add(v,mul(t.n,w-cur))}   // shove off = jump
+    let p=flat(t.push,t.n),sp=len(p);
+    if(mode==='cam'){t.h.vague=clamp((t.h.vague||0)+(NOW-fin[me.hands.indexOf(t.h)].t>350?dt*3:-dt*3),0,1);           // guessing where this hand is: wobbles don't count as pushes
+      const cut=((me.beat||0)>.42?.12:.42)+((me.beat||0)>.42?1:2.7)*t.h.vague,q=Math.max(0,sp-cut);p=mul(p,sp?q/sp:0);sp=q}
+    if(sp<.35)still++;
     const isBack=dot(p,ff)<-.2*sp;
     if(g){if(sp<.45||(isBack&&!backOK))continue}                  // swinging forward again: slide, don't brake
     else if(sp<.45||p[1]<-.2||(isBack&&p[1]<.75*sp))continue;      // brushing a wall while your hand swings forward does nothing
@@ -393,6 +399,14 @@ function stepMe(dt){
     const want=Math.min(sp*(g?CFG.runPush:CFG.climbPush),g?(isBack?2.6:CFG.maxSpeed):4),d=mul(p,1/sp),cur=dot(v,d);
     if(want>cur){v=add(v,mul(d,(want-cur)*(1-Math.exp(-dt*28))));drive=drive||lifts}
     else if(cur>0&&want>cur*.6)drive=drive||lifts}
+  if(mode==='cam'&&$('easy').value==='1'){
+    const sw=me.sw=me.sw||{y:0,z:0,ly:0,hy:0,lz:0,hz:0},q=1-Math.exp(-dt*22);                  // left hand minus right hand, and how wide that swings
+    const py=sw.y,pz=sw.z;sw.y+=(HL.off[1]-HR2.off[1]-sw.y)*q;sw.z+=(HL.off[2]-HR2.off[2]-sw.z)*q;
+    sw.ly=Math.min(sw.y,sw.ly+dt*.45);sw.hy=Math.max(sw.y,sw.hy-dt*.45);sw.lz=Math.min(sw.z,sw.lz+dt*.45);sw.hz=Math.max(sw.z,sw.hz-dt*.45);
+    me.vague=clamp((me.vague||0)+(fin.filter(f=>NOW-f.t>350).length>1?dt*3:-dt*3),0,1);      // both hands out of sight: only believe big swings
+    const wide=clamp((Math.hypot(sw.hy-sw.ly,sw.hz-sw.lz)-.2-.22*me.vague)/.16,0,1),beat=Math.hypot(sw.y-py,sw.z-pz)/dt/2*wide;
+    me.beat=(me.beat||0)+(beat-(me.beat||0))*(1-Math.exp(-dt*(beat>(me.beat||0)?9:3.2)));
+    if(ground&&!wall&&me.beat>.42&&!backOK){const want=Math.min(me.beat*2.3,CFG.maxSpeed),cur=dot(v,ff);if(want>cur){v=add(v,mul(ff,(want-cur)*(1-Math.exp(-dt*7))));drive=true}}}
   me.rest=touch.length>1&&still===touch.length?(me.rest||0)+dt:0;      // both hands planted for a moment = stop
   const hs=Math.hypot(v[0],v[2]);if(hs>CFG.maxSpeed){v[0]*=CFG.maxSpeed/hs;v[2]*=CFG.maxSpeed/hs}
   if(ground){if(v[1]<0)v[1]=0;const b=-dot(v,ff);if(b>0&&!backOK)v=add(v,mul(ff,b*(1-Math.exp(-4*dt))));          // hands on the ground stop a backwards slide
@@ -554,12 +568,19 @@ const PHONE=matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)'
 const vid=$('vid');let TR=null,loadedQ='',fps=0,NOW=0,stream=null,lastVT=-1,lm=null,wl=null,seen=[0,0],raw=null,cal=null,steer=0,lostT=0;
 /* Follows a moving hand with its speed. Calm when you hold still, quick when you move */
 class Smooth{constructor(slow=.09,quick=.012){this.s=slow;this.q=quick;this.x=null;this.d=0}
-  f(z,dt){if(this.x===null)return this.x=z;const p=this.x+this.d*dt,r=z-p,k=Math.min(1,(Math.abs(this.d)+Math.abs(r)/dt*.25)/.6),h=Math.exp(-dt/(this.s+(this.q-this.s)*k));this.x=p+(1-h*h)*r;this.d+=(1-h)**2*r/dt;return this.x}}
+  f(z,dt,noise=0){if(this.x===null)return this.x=z;const p=this.x+this.d*dt,r=z-p,k=Math.min(1,(Math.abs(this.d)*(noise?.6:1)+Math.max(0,Math.abs(r)-noise)/dt*.25)/.6),h=Math.exp(-dt/((this.s+(this.q-this.s)*k)*(noise?1.5:1)+(noise?.025:0)));this.x=p+(1-h*h)*r;this.d+=(1-h)**2*r/dt;return this.x}}
 /* Glides between camera frames, so 15 pictures a second still looks like smooth movement */
 class Glide{constructor(){this.y=null;this.v=0}
   soft(g,T,T2,dt){this.b=this.b||new Glide();return this.b.to(this.to(g,T,dt),T2,dt)}
   to(g,T,dt){if(this.y===null)return this.y=g;const w=2/T,x=w*dt,e=1/(1+x+.48*x*x+.235*x*x*x),c=this.y-g,m=(this.v+w*c)*dt;this.v=(this.v-w*m)*e;return this.y=g+(c+m)*e}}
-let filt;const newFilt=()=>filt={h:[0,1].map(()=>[new Smooth(.13,.018),new Smooth(.13,.018),new Smooth(.17,.028)]),yaw:new Smooth(.14,.025),pit:new Smooth(.2,.05),g:[0,1].map(()=>[new Glide(),new Glide(),new Glide()]),gy:new Glide(),gp:new Glide(),gt:new Glide(),ivf:.05,yb:0,pb:0,ft:-1e9,tor:new Smooth(.35,.12),iv:[.04,.04],ivp:.05,z:null,bias:[null,null],bad:[0,0],t:[0,0]};newFilt();
+/* Steady distance: weighs every reading by how sure it is, and believes a sudden jump only if it keeps being true */
+class Reach{constructor(){this.x=null;this.v=0;this.p=[.01,0,1];this.t=0;this.odd=0}
+  put(z,sure,t){if(this.x===null||t-this.t>900){this.x=z;this.v=0;this.p=[.01,0,1];this.t=t;return}
+    const dt=clamp((t-this.t)/1000,0,.25);this.t=Math.max(t,this.t);const Q=7*7,[a,b,c]=this.p;this.x+=this.v*dt;
+    let P=a+2*b*dt+c*dt*dt+Q*dt**4/4,B=b+c*dt+Q*dt**3/2,C=c+Q*dt*dt,R=sure*sure;const e=z-this.x,k0=Math.abs(e)/Math.sqrt(P+R);
+    if(k0>2.2){this.odd++;R*=(k0/2.2)**2*(this.odd>4?1:3)}else this.odd=0;
+    const K=P/(P+R),J=B/(P+R);this.x+=K*e;this.v=clamp(this.v+J*e,-2.6,2.6);this.p=[(1-K)*P,(1-K)*B,C-J*B]}}
+let filt;const newFilt=()=>filt={h:[0,1].map(()=>[new Smooth(.13,.018),new Smooth(.13,.018),new Smooth(.17,.028)]),yaw:new Smooth(.14,.025),pit:new Smooth(.2,.05),g:[0,1].map(()=>[new Glide(),new Glide(),new Glide()]),gy:new Glide(),gp:new Glide(),gt:new Glide(),ivf:.05,yb:0,pb:0,ft:-1e9,tor:new Smooth(.35,.12),iv:[.04,.04],ivp:.05,z:null,rz:[new Reach(),new Reach()],zo:[0,0],lazy:[null,null],bias:[null,null],bad:[0,0],t:[0,0]};newFilt();
 async function startCam(){
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('This page can’t use the camera here. Open the file in Chrome or Edge, or host it on an https site such as GitHub Pages.');
   if(!stream){try{stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:PHONE?480:640},height:{ideal:PHONE?360:480},frameRate:{ideal:PHONE?30:60},facingMode:'user'},audio:false})}
@@ -604,17 +625,20 @@ async function useMain(T){       // this thread isn't working on this computer: 
   try{T.m=await loadModel(LIB,T.q,T.k)}catch(e){console.error(e);if(T.k==='face'&&TR)TR.face=null;if(T.k==='pose'){stopTrackers();toMenu();$('err').textContent='Arm tracking stopped working. Reload the page and try again.'}}}
 /* Real distance from the camera, from how big something looks. FOC is a typical webcam lens. */
 let FOC=.8;                                                            // in picture widths. A phone held upright sees a narrower view
-function depth(L,W,ids,asp){let a=0,b=0,c=0,d=0;const n=ids.length;for(const i of ids){a+=L[i].x/n;b+=L[i].y/n;c+=W[i].x/n;d+=W[i].y/n}
-  let p=0,q=0;for(const i of ids){p+=(L[i].x-a)**2+((L[i].y-b)*asp)**2;q+=(W[i].x-c)**2+(W[i].y-d)**2}return FOC/Math.max(.05,Math.sqrt(p/Math.max(q,1e-6)))}
+/* Finds where a set of points sits in space so that it lines up with the picture, with true perspective (near fingers look bigger).
+   Returns the first point's position and how much of the shape was visible: an edge-on hand gives a poor distance */
+function place(L,W,ids,asp){const n=ids.length;let U=0,V=0,A=0,B=0,X=0,Y=0;const q=ids.map(i=>{const u=L[i].x-.5,v=(L[i].y-.5)*asp,a=u*W[i].z-FOC*W[i].x,b=v*W[i].z-FOC*W[i].y;U+=u/n;V+=v/n;A+=a/n;B+=b/n;X+=W[i].x/n;Y+=W[i].y/n;return[u,v,a,b,W[i].x,W[i].y]});
+  let p=0,d=0,e=0;for(const[u,v,a,b,x,y]of q){p-=(u-U)*(a-A)+(v-V)*(b-B);d+=(u-U)**2+(v-V)**2;e+=(x-X)**2+(y-Y)**2}
+  const tz=p/Math.max(d,1e-7),z=clamp(tz+W[ids[0]].z,.12,4);return{z,x:(L[ids[0]].x-.5)*z/FOC,y:(L[ids[0]].y-.5)*asp*z/FOC,seen:Math.sqrt(e/n)}}
 /* Turn landmarks into arm positions relative to the shoulders, plus head direction.
    The body tracker always has a rough answer. The hand tracker is far more precise, especially for reaching
    forward, so it takes over when it can see the hand and keeps correcting the body tracker when it can't. */
 const ALL=[...Array(21).keys()],fin=[0,1].map(()=>({curl:null,F:null,A:null,age:9,lm:null,W:null,t:-1e9,z:null}));
 /* one new arm position, measured at time t. Also remembers its speed, so the game can fill in the time between camera frames */
-function sample(i,v,t){
+function sample(i,v,t,rough){
   const first=!raw.t[i],dt=clamp((t-raw.t[i])/1000,.004,.25);if(!first&&t<=raw.t[i])return;
   if(!first){const g=raw.h[i].map((x,k)=>x+raw.v[i][k]*dt);if(len(sub(v,g))>.4&&++filt.bad[i]<3)return}   // ignore one-frame glitches
-  if(!first)filt.iv[i]+=(dt-filt.iv[i])*.15;filt.bad[i]=0;raw.t[i]=t;raw.h[i]=v.map((x,k)=>filt.h[i][k].f(x,dt));raw.v[i]=filt.h[i].map(f=>f.d)}
+  if(!first)filt.iv[i]+=(dt-filt.iv[i])*.15;filt.bad[i]=0;raw.t[i]=t;raw.h[i]=v.map((x,k)=>filt.h[i][k].f(x,dt,rough?(k===2?.05:.025):0));raw.v[i]=filt.h[i].map(f=>f.d);const R=filt.rz[i];if(R.x!==null){raw.h[i][2]=R.x;raw.v[i][2]=R.v}}
 let lastRes=0;
 function got(k,d){const asp=vid.videoHeight/vid.videoWidth||.75;FOC=asp>1?.8*asp:.8;if(k==='face')return gotFace(d);if(k==='pose')gotPose(d.L[0]||null,d.W[0]||null,asp,d.t);else gotHands(d.L,d.W,asp,d.t)}
 /* The body tracker knows where your shoulders, elbows and head are, and roughly where your hands are */
@@ -622,13 +646,14 @@ function gotPose(L,W,asp,t){
   const dt=clamp((t-(lastRes||t-33))/1000,.004,.25);lastRes=t;filt.ivp+=(dt-filt.ivp)*.15;fps=fps?fps+(1/dt-fps)*.08:30;
   lm=L;wl=W;if(!L||!W){seen=[0,0];return}
   if(!raw)raw={h:[0,0],v:[[0,0,0],[0,0,0]],t:[0,0],rough:[null,null],dist:[null,null]};
-  const zb=clamp(depth(L,W,[0,7,8,11,12],asp),.25,4);filt.z=filt.z===null?zb:filt.z+(zb-filt.z)*(1-Math.exp(-dt*3));
+  const zb=clamp(place(L,W,[11,12,7,8],asp).z-(W[11].z-W[12].z)/2,.25,4),ze=filt.z===null?0:zb-filt.z;filt.z=filt.z===null?zb:filt.z+clamp(Math.sign(ze)*Math.max(0,Math.abs(ze)-.015)*(1-Math.exp(-dt*1.6)),-.5*dt,.5*dt);
   const Z=filt.z,k=1-Math.exp(-dt*14),S=[((L[11].x+L[12].x)/2-.5)*Z/FOC,((L[11].y+L[12].y)/2-.5)*asp*Z/FOC,Z];raw.S=raw.S?mix(raw.S,S,k):S;
   const mid=q=>(W[11][q]+W[12][q])/2;
   for(let i=0;i<2;i++){const w=W[i?16:15],e=W[i?12:11],q=L[i?16:15],fresh=t-fin[i].t<120;        // 15 = left wrist, 16 = right wrist
     const inFrame=q.x>-.05&&q.x<1.05&&q.y>-.05&&q.y<1.08;raw.rough[i]=[-(w.x-mid('x')),-(w.y-mid('y')),-(w.z-e.z)];
     seen[i]=fresh||((q.visibility??1)>.35&&inFrame)?1:0;
-    if(!fresh&&(seen[i]||!raw.t[i])){const v=filt.bias[i]?add(raw.rough[i],filt.bias[i]):raw.rough[i];sample(i,v,t);setDist(i,Z-raw.rough[i][2],dt)}}
+    const el=L[i?14:13],guess=q.y>-.4&&q.y<2.4&&q.x>-.6&&q.x<1.6&&el.y<1.35;if(guess)filt.gt2=t;raw.ok=raw.ok||[0,0];raw.ok[i]=seen[i]||guess?1:0;
+    if(!fresh&&(raw.ok[i]||!raw.t[i])){const v=filt.bias[i]?add(raw.rough[i],filt.bias[i]):raw.rough[i];filt.rz[i].put(v[2],.11,t);sample(i,v,t,true);setDist(i,Z-filt.rz[i].x,dt)}}
   const ex=(L[7].x+L[8].x)/2,ey=(L[7].y+L[8].y)/2,ed=Math.max(.01,Math.hypot(L[7].x-L[8].x,(L[7].y-L[8].y)*asp));
   raw.e=[0,1].map(i=>{const e=W[i?14:13],s=W[i?12:11];return[-(e.x-s.x),-(e.y-s.y),-(e.z-s.z)]});       // elbow, from its shoulder
   // chest: which shoulder is closer. Averaged over a moment, so swinging your arms doesn't count as turning
@@ -644,7 +669,7 @@ function aim(y,p,t){const dt=clamp((t-lastAim)/1000,.004,.25);if(t<=lastAim)retu
 /* the face tracker measures the real angle of your head. It teaches the body tracker, which takes over when it can't see your face */
 function gotFace(d){const m=d.M;if(!m||!raw?.S)return;const y=-Math.atan2(m[8],m[10]),p=Math.asin(clamp(m[9]/(Math.hypot(m[8],m[9],m[10])||1),-1,1));if(!Number.isFinite(y+p))return;
   if(raw.py!==undefined){filt.yb+=(y-raw.py-filt.yb)*.08;filt.pb+=(p-raw.pp-filt.pb)*.08}filt.ft=d.t;aim(y,p,d.t)}
-const setDist=(i,z,dt)=>raw.dist[i]=raw.dist[i]===null?z:raw.dist[i]+(z-raw.dist[i])*(1-Math.exp(-dt*12));
+const setDist=(i,z,dt)=>raw.dist[i]=raw.dist[i]===null?z:raw.dist[i]+(z-raw.dist[i])*(1-Math.exp(-dt*5));
 const bend=(a,b,c)=>Math.acos(clamp(dot(norm(sub(b,a)),norm(sub(c,b))),-1,1));
 /* The hand tracker is far more precise, and a hand's size in the picture gives its real distance from the screen */
 let hfps=0,lastH=0,cfps=0,lastF=0;
@@ -657,8 +682,9 @@ function gotHands(Ls,Ws,asp,t){
     f.curl=[clamp((bend(v[1],v[2],v[3])+bend(v[2],v[3],v[4]))/1.5,0,1)];
     for(const k of[5,9,13,17])f.curl.push(clamp((bend(v[0],v[k],v[k+1])*.8+bend(v[k],v[k+1],v[k+2])+bend(v[k+1],v[k+2],v[k+3])*.6-.25)/2.7,0,1));
     f.F=norm(sub(v[9],v[0]));f.A=norm(flat(sub(v[5],v[17]),f.F));
-    const z=clamp(depth(f.lm,f.W,ALL,asp),.12,4),S=raw.S,m=[S[0]-(f.lm[0].x-.5)*z/FOC,S[1]-(f.lm[0].y-.5)*asp*z/FOC,S[2]-z];
-    if(raw.rough[i]){const b=sub(m,raw.rough[i]);filt.bias[i]=filt.bias[i]?mix(filt.bias[i],b,.15):b}
+    const at3=place(f.lm,f.W,ALL,asp),S=raw.S,R=filt.rz[i];R.put(S[2]-at3.z,.02+.028*Math.min(9,(.055/Math.max(.012,at3.seen))**2),t);
+    const z=clamp(S[2]-R.x,.12,4),m=[S[0]-(f.lm[0].x-.5)*z/FOC,S[1]-(f.lm[0].y-.5)*asp*z/FOC,R.x];      // the steady distance also keeps left, right, up and down from wobbling
+    if(raw.rough[i]){const b=sub(m,raw.rough[i]);filt.bias[i]=filt.bias[i]?mix(filt.bias[i],b,.08):b}
     sample(i,m,t);setDist(i,z,gap)}}
 let frameNo=0,frameT=0;const byFrame='requestVideoFrameCallback'in HTMLVideoElement.prototype;
 function onFrame(now,m){frameNo++;if(lastF&&now>lastF){const f=1000/(now-lastF);cfps=cfps?cfps+(f-cfps)*.05:f}lastF=now;const c=m.captureTime;frameT=c&&now-c>0&&now-c<200?c:now;if(stream)vid.requestVideoFrameCallback(onFrame);pump()}   // runs once per real camera frame, with the moment it was taken
@@ -677,16 +703,18 @@ function applyFingers(dt){
     if(f.curl&&f.age<1.2){h.curl=h.curl.map((c,j)=>c+(f.curl[j]-c)*k);h.F=h.F?norm(mix(h.F,f.F,k*.7)):f.F;h.A=h.A?norm(mix(h.A,f.A,k*.7)):f.A;
       const m=(f.curl[1]+f.curl[2]+f.curl[3]+f.curl[4])/4;h.fist=h.fist?m>CFG.fistOff:m>CFG.fistOn}
     else{h.curl=h.curl.map(c=>c+(.15-c)*k*.3);h.fist=false;h.F=h.A=null}})}      // hand hidden for a while: relax
+const slack=(i,z,dt)=>{if($('dep').value==='0')return 0;let q=filt.lazy[i];if(q===null)q=z;const e=z-q,w=.014;if(Math.abs(e)>w)q=z-Math.sign(e)*w;return filt.lazy[i]=q};
+let floorFix=0,fLo=0,fHi=0;
 function applyCam(dt){
   if(!raw?.S||!cal)return;const g=+$('reach').value,SMO=+$('smo').value,SM1=.7+SMO*.9;
   for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*.6,.03,.08),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,.12)+T,.12)*CFG.lead,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*ah,-.13,.13),T*SM1,(.012+.05*SMO)*(k===2?1.25:1),dt));   // where the hand is now, not where the camera last saw it
-    h.lost=seen[i]?0:(h.lost||0)+dt;
-    const wr=lm?.[i?16:15],el=lm?.[i?14:13],down=r[1]-c[1];
-    if(seen[i])h.low=down<-.05&&((wr&&wr.y>.8)||(fin[i].at&&fin[i].at.y>.8));                        // about to leave the bottom of the picture
-    else if(wr&&wr.y>1&&wr.y<2.2&&h.lost<.4)h.low=true;                                                          // the body tracker still sees it going down
-    if(h.lost>.03&&h.low&&(!el||el.y>.35)){h.want=[h.want[0],Math.max(-1.25,h.want[1]-dt*(h.want[1]>-.95?5.5:0)),h.want[2]]}      // arm went down out of view: it is still pushing down
-    else if(h.lost>.4)h.want=[i?.45:-.45,-.35,.25];     // arm out of view somewhere else: relax it
-    else h.want=[clamp(r[0]*g*.9,-1.2,1.2),clamp(CFG.floorAt+down*g*(down<0?1.35:1),-1.25,1.2),clamp(.62+(r[2]-c[2])*g,-.35,1.4)]}
+    h.lost=seen[i]||raw.ok?.[i]?0:(h.lost||0)+dt;const down=r[1]-c[1]-floorFix;h.dn=down;
+    if(h.lost>.5)h.want=[i?.45:-.45,-.35,.4];                  // really can't tell where this arm is: relax it
+    else if(!h.lost)h.want=[clamp(r[0]*g*.9,-1.2,1.2),clamp(CFG.floorAt+down*g*(down<0?1.2:1),-1.15,1.2),clamp(.62+slack(i,r[2]-c[2],dt)*g,-.35,1.4)]}
+  /* the ground follows you: if you slouch or lean until your strokes float above the snow (or never lift off it), it slides to fit */
+  const L0=me.hands[0],R0=me.hands[1],lo=Math.min(L0.dn,R0.dn),hi=Math.max(L0.dn,R0.dn),busy=Math.abs(L0.u[2]-R0.u[2])+Math.abs(L0.u[1]-R0.u[1])>.9&&!me.lift&&!L0.rope&&!R0.rope;
+  fLo=Math.min(lo,fLo+dt*.05);fHi=Math.max(hi,fHi-dt*.05);
+  if(busy){if(fLo>-.015)floorFix+=dt*.12;else if(fHi<.01)floorFix-=dt*.12;floorFix=clamp(floorFix,-.25,.3)}
   // head turn: a small turn steers gently, a big one spins you fast
   const yawNow=filt.gy.soft(raw.yaw,clamp(filt.ivf*.9,.04,.1),.05,dt)-cal.yaw,tor=filt.gt.to(raw.tor||0,.22,dt)-cal.tor,lim=+$('neck').value/57.3;
   me.torso=clamp(tor,-1,1);const a=clamp(yawNow,me.torso-lim,me.torso+lim);me.head=clamp(a,-1.4,1.4);      // your neck only turns so far from your chest
@@ -710,7 +738,7 @@ function calibrate(dt){
   else{$('calHead').textContent='Rest your hands on the snow';$('calMsg').textContent='Look at the screen, elbows bent, and hold both hands in front of your ribs, palms down. That height becomes the ground, and pushing below it makes you jump. Your hands are about '+Math.round((raw.dist[0]+raw.dist[1])*50)+' cm from the screen.'+(filt.z<.5?' Move back a little for better tracking.':'');
     if(Math.max(lm[15].y,lm[16].y)>.88&&performance.now()-(calLow=calLow||performance.now())<4000){calP=0;calRef=null;$('calHead').textContent='Leave room below your hands';$('calMsg').textContent='Raise your hands a little, move back, or tilt the camera down. You need space to push down and jump.'}
     else{const now=raw.h.flat();if(calRef&&Math.max(...now.map((v,i)=>i%3===2?0:Math.abs(v-calRef[i])))<.09)calP+=dt/1.8;else{calP=0;calRef=now}}
-    if(calP>=1){cal={h:raw.h.map(a=>[...a]),yaw:raw.yaw,pit:raw.pit,tor:raw.tor||0};calP=0;calRef=null;begin()}}
+    if(calP>=1){cal={h:raw.h.map(a=>[...a]),yaw:raw.yaw,pit:raw.pit,tor:raw.tor||0};floorFix=fLo=fHi=0;calP=0;calRef=null;begin()}}
   $('bar').firstElementChild.style.width=calP*100+'%'}
 
 /* ================= KEYBOARD MODE (same physics, pretend arms) ================= */
@@ -893,7 +921,7 @@ const F=prog(`uniform mat4 V;uniform vec3 E;uniform float t,R;void main(){float 
 vec3 p=mod(s-E,24.)-12.+E;gl_Position=V*vec4(p,1);gl_PointSize=clamp(R*.03/gl_Position.w,1.,7.);}`,`uniform vec4 col;out vec4 o;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;o=vec4(col.rgb,col.a*(1.-d*1.6));}`);
 function mesh(arr,st){const v=gl.createVertexArray();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);
   for(let i=0;i<st/3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,st*4,i*12)}return{v,n:arr.length/st}}
-const MS={};for(const k in G){const m=MS[k]=mesh(G[k].flat(),6);m.b=gl.createBuffer();m.d=new Float32Array(20*2048);m.c=0;gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.d.byteLength,gl.DYNAMIC_DRAW);
+const MS={};for(const k in G){const m=MS[k]=mesh(G[k].flat(),6);m.b=gl.createBuffer();m.d=new Float32Array(20*4096);m.c=0;gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.d.byteLength,gl.DYNAMIC_DRAW);
   for(let i=0;i<5;i++){gl.enableVertexAttribArray(3+i);gl.vertexAttribPointer(3+i,4,gl.FLOAT,false,80,i*16);gl.vertexAttribDivisor(3+i,1)}}
 const WORLD=mesh(stat,9);
 const SM=PHONE?1024:2048,stex=gl.createTexture(),sfb=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,stex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SM,SM);
@@ -902,43 +930,72 @@ gl.bindFramebuffer(gl.FRAMEBUFFER,sfb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl
 const LX=norm(cross([0,1,0],SUN)),LY=cross(SUN,LX);
 function lightView(p){const a=AREAS[areaOf(p)],c=a.a>30?[p[0],Math.min(0,p[1]),p[2]]:[a.x,0,a.z],T=72/SM,q=add(add(mul(LX,Math.round(dot(c,LX)/T)*T),mul(LY,Math.round(dot(c,LY)/T)*T)),mul(SUN,dot(c,SUN)));return mm(ortho(36,1,130),look(add(q,mul(SUN,62)),mul(SUN,-1),[0,1,0]))}
 /* every moving thing of one shape is drawn in a single call */
-const put=(g,m,c,e=0)=>{const q=MS[g];if(q.c>=2048)return;const o=q.c++*20;q.d.set(m,o);q.d[o+16]=c[0];q.d[o+17]=c[1];q.d[o+18]=c[2];q.d[o+19]=e};
+const put=(g,m,c,e=0)=>{const q=MS[g];if(q.c>=4096)return;const o=q.c++*20;q.d.set(m,o);q.d[o+16]=c[0];q.d[o+17]=c[1];q.d[o+18]=c[2];q.d[o+19]=e};
 let env=null,resK=1,slowT=0,needT=0,camT=0,lastV=null;
 function mixEnv(p,k){const e=AREAS[areaOf(p)].env;if(!env)env=structuredClone(e);for(const n in e)env[n]=env[n].map((x,i)=>x+(e[n][i]-x)*k)}
 function autoRes(dt){if(dt>.09)return;if(mode==='cam'&&state==='play'&&hfps&&cfps>22&&hfps<cfps*.7){if((needT+=dt)>1.5&&resK>.5){resK*=.85;needT=0}return}needT=0;slowT+=((dt>.0205?1:-.35)-slowT)*dt;if(slowT>.45&&resK>.5){resK*=.85;slowT=0}else if(slowT<-.33&&resK<1){resK=Math.min(1,resK*1.04);slowT=-.1}}
 const SCARF=[[.9,.25,.3],[.95,.75,.2],[.2,.55,.9],[.95,.5,.2],[.55,.3,.8],[.2,.7,.6],[.95,.45,.7],[.9,.9,.95]];
+/* fur: rings of soft tufts that hang and overlap. [height, ring radius x, ring radius z, tuft length, tuft width, how many, lean outwards] */
+const FUR=[[.31,.3,.26,.2,.085,11,.5],[.16,.385,.33,.22,.1,13,.42],[-.02,.42,.36,.22,.105,14,.3],[-.2,.36,.31,.2,.1,12,.16]],
+  MANE=[[.86,.12,.12,.13,.06,6,1.1],[.7,.27,.25,.14,.07,10,.7],[.52,.32,.29,.16,.075,11,.5],[.36,.29,.26,.17,.08,10,.3]];
 function yeti(b,id,t){
-  const hot=it[id],c=hot?[1,.38,.2]:b.col,e=hot?.35+.12*Math.sin(t*8):0,f=fwd(b.yaw),r=right(b.yaw);
+  const hot=it[id],c=hot?[1,.38,.2]:b.col,e=hot?.3+.12*Math.sin(t*8):0,f=fwd(b.yaw),r=right(b.yaw),far=len(sub(b.p,me.p)),near=far<17,close=far<9;
   b.hs=(b.hs||0)+((b.hy||0)-(b.hs||0))*.2;b.tw=(b.tw||0)+((b.ty2||0)-(b.tw||0))*.2;const HY=b.yaw-b.hs,hf=fwd(HY),hr=right(HY);     // head turns by itself
-  const by=b.remote?b.p[1]-.2:b.p[1],bp=[b.p[0],by,b.p[2]];const at=(x,y,z)=>[b.p[0]+r[0]*x+f[0]*z,by+y,b.p[2]+r[2]*x+f[2]*z],sw=b.air>.05?Math.min(1,b.air*4):0,hd=(x,y,z)=>{const q=z-.08;return[bp[0]+f[0]*.08+hr[0]*x+hf[0]*q,by+y,bp[2]+f[2]*.08+hr[2]*x+hf[2]*q]};
-  put('sph',trs(at(0,.05,0),b.yaw,[.42,.47,.36]),c,e);put('sph',trs(hd(0,.5,.1),HY,[.33,.3,.3]),c,e);
-  put('sph',trs(hd(0,.47,.33),HY,[.23,.17,.1]),[.93,.9,.95],e*.3);
-  const sc=SCARF[id%8],w=Math.sin(t*5+id)*.05*(1+sw*2);                    // each slot has its own scarf, so you can tell yetis apart
-  put('cyl',trs(at(0,.29,.06),b.yaw,[.31,.13,.29]),sc,e*.4);put('box',trs(at(.15,.1,.36),b.yaw,[.13,.36,.05]),sc,e*.4);put('box',limb(at(.1,.28,-.2),at(.2+w,.16-sw*.05,-.62-sw*.1),.14),sc,e*.4);
-  put('sph',trs(at(0,-.03,.22),b.yaw,[.27,.31,.2]),mul(c,1.15),e);put('sph',trs(at(0,-.12,-.36),b.yaw,[.13,.12,.15]),mul(c,1.15),e);
-  put('sph',trs(hd(0,.45,.45),HY,[.07,.045,.045]),[.2,.24,.4]);put('box',trs(hd(0,.67,.36),HY,[.36,.075,.1]),mul(c,.7),e);
-  for(const s of[-1,1]){put('cone',limb(hd(s*.07,.37,.41),hd(s*.075,.45,.46),.022),[1,.98,.9]);put('sph',trs(hd(s*.1,.55,.4),HY,[.055,.07,.04]),[.06,.07,.14]);
-    put('cone',limb(hd(s*.2,.68,.08),hd(s*.36,.95,.02),.075),[.97,.9,.75]);
-    const H=b.hands&&b.hands[s<0?0:1],hand=H?H.p:at(s*(.55-.1*sw),-.3+sw*.45+(sw?Math.sin(b.air*9+s)*.15:0),.25+sw*.3);
-    const cw=Math.cos(b.tw),wn=Math.sin(b.tw),sh=at(s*.33*cw+.05*wn,.25,.05*cw-s*.33*wn),el=elbow(sh,hand,at(s*1,-.1,-.5).map((v,k)=>v-bp[k]),H?.46:.38),dk=mul(c,.75);
-    put('cyl',limb(sh,el,.12),c,e);put('sph',trs(el,b.yaw,[.125,.125,.125]),c,e);put('cyl',limb(el,hand,.1),c,e);
-    const F=H?H.F:norm(sub(at(-s*.15,-.12,1),bp)),A=norm(flat(H?H.A:mul(r,-s),F));if(len(sub(b.p,me.p))>9)put('sph',trs(hand,b.yaw,[.16,.11,.18]),dk,e);else drawHand(hand,{F,A,N:mul(cross(A,F),s)},H?H.curl:sw?[.4,.45,.45,.45,.45]:[.2,.1,.1,.1,.1],dk,e,1.5)}
-  if(b.stun>0)for(let i=0;i<4;i++){const a=t*6+i*1.571;put('sph',trs(at(Math.cos(a)*.35,1,Math.sin(a)*.35),0,[.05,.05,.05]),[1,.85,.35],.7)}}
+  const by=b.remote?b.p[1]-.2:b.p[1],bp=[b.p[0],by,b.p[2]],sw=b.air>.05?Math.min(1,b.air*4):0,br=Math.sin(t*2.1+id)*.012;          // br = breathing
+  const at=(x,y,z)=>[b.p[0]+r[0]*x+f[0]*z,by+y,b.p[2]+r[2]*x+f[2]*z],hd=(x,y,z)=>{const q=z-.06;return[bp[0]+f[0]*.06+hr[0]*x+hf[0]*q,by+y+br,bp[2]+f[2]*.06+hr[2]*x+hf[2]*q]};
+  const pale=mix(c,[1,.98,.95],.62),dk=mul(c,.68),mid=mul(c,.87),skinC=hot?[1,.72,.55]:mix(c,[.95,.8,.78],.72),ivory=[.98,.93,.8];
+  // body: broad chest, round belly, small rump
+  put('sph',trs(at(0,.2+br,-.01),b.yaw,[.36,.27,.29]),c,e);put('sph',trs(at(0,-.07,.01),b.yaw,[.38,.33,.33]),c,e);
+  put('sph',trs(at(0,.02+br,.13),b.yaw,[.27,.3,.24]),pale,e*.7);put('sph',trs(at(0,-.2,-.31),b.yaw,[.11,.1,.13]),pale,e);
+  const ring=(R,pos,yaw,skip,sway)=>{const[y,rx,rz,l,w,n,lean]=R;for(let k=0;k<n;k++){const a=(k+(y*37%1))/n*6.283,x=Math.sin(a),z=Math.cos(a);if(skip(x,z,y))continue;
+    const sg=Math.sin(t*3+k*1.7+y*9)*.012+sway,p=pos(x*rx,y,z*rz),q=pos(x*(rx+l*lean),y-l*(1.05-lean*.5)+sway*.5,z*(rz+l*lean)+sg);put('cone',limb(p,q,w),k%3?(k%2?c:mid):mul(c,1.1),e)}};
+  if(near){for(const R of FUR)ring(R,at,b.yaw,(x,z,y)=>z>.62&&y<.25,sw*.05);for(const R of MANE)ring(R,hd,HY,(x,z,y)=>z>.45&&y<.82,sw*.04)
+    if(close)for(let k=0;k<5;k++){const x=(k-2)*.075;put('cone',limb(at(x,.24+br,.3),at(x*1.1,.06-Math.abs(k-2)*-.03,.4),.05),k%2?pale:mul(pale,.93),e*.7)}}                 // chest tuft
+  // scarf: a rolled loop with two tails, one color per slot so you can tell yetis apart
+  const sc=SCARF[id%8],w=Math.sin(t*5+id)*.05*(1+sw*2),nk=near?12:8;
+  for(let k=0;k<nk;k++){const a=k/nk*6.283,a2=(k+1)/nk*6.283;put('cyl',limb(at(Math.sin(a)*.3,.33+Math.cos(a)*-.035,Math.cos(a)*.28),at(Math.sin(a2)*.3,.33+Math.cos(a2)*-.035,Math.cos(a2)*.28),.066),k%2?sc:mul(sc,.86),e*.3)}
+  for(const[x,l]of[[.15,.34],[.07,.25]]){const p=at(x,.28,.33),q=at(x+.03+w*.5,.28-l,.4+sw*.12+w);put('box',limb(p,q,.1),sc,e*.3);put('box',limb(mix(p,q,.82),mix(p,q,.95),.112),mix(sc,[1,1,1],.55),e*.3)}
+  // head
+  put('sph',trs(hd(0,.58,.05),HY,[.29,.29,.27]),c,e);put('sph',trs(hd(0,.54,.18),HY,[.215,.2,.155]),skinC,e*.5);                       // skull, bare face
+  put('sph',trs(hd(0,.455,.29),HY,[.135,.09,.105]),mix(skinC,[1,1,1],.25),e*.4);put('sph',trs(hd(0,.4,.265),HY,[.1,.05,.08]),skinC,e*.4);    // muzzle, chin
+  put('sph',trs(hd(0,.505,.385),HY,[.048,.034,.032]),[.2,.17,.24]);                                                                     // nose
+  const m=hot?.03:.012;put('sph',trs(hd(0,.425,.362),HY,[.075,m,.02]),[.28,.1,.14]);                                                    // mouth opens when it hunts
+  const blink=Math.sin(t*.9+id*2.3)>.985||b.stun>0?.12:1,look=clamp(Math.sin(t*.7+id*1.9)*1.4,-1,1)*.012;
+  for(const S of[-1,1]){
+    put('sph',trs(hd(S*.092,.6,.295),HY,[.066,.074*blink,.045]),[1,1,1],.12);                                                          // eyes: white, colored iris, pupil, glint
+    if(blink>.5){put('sph',trs(hd(S*.088+look,.598,.327),HY,[.04,.047,.022]),hot?[1,.75,.1]:mul(sc,.9),.25);put('sph',trs(hd(S*.086+look,.598,.342),HY,[.021,.027,.013]),[.04,.04,.08]);if(close)put('sph',trs(hd(S*.086+look+.012,.614,.353),HY,[.009,.01,.006]),[1,1,1],.8)}
+    put('sph',axes(hd(S*.1,.685+(hot?-.012:0),.3),norm(add(hr,[0,S*(hot?.55:-.22),0])),[0,1,0],hf,[.066,.017,.026]),dk,e);              // brow, angry when infected
+    put('cone',limb(hd(S*.062,.425,.355),hd(S*.068,.5,.385),.018),ivory);                                                              // little tusks
+    put('sph',trs(hd(S*.285,.6,.03),HY,[.045,.085,.07]),mid,e);put('sph',trs(hd(S*.3,.6,.045),HY,[.025,.055,.045]),skinC,e*.4);         // ears
+    let q=hd(S*.17,.79,.05);[[.12,.07,-.01,.062],[.09,.1,.01,.046],[.02,.12,.05,.03]].forEach(([x,y,z,rad],k)=>{const n=add(q,add(add(mul(hr,S*x),mul(hf,z)),[0,y,0]));put(k===2?'cone':'cyl',limb(q,n,rad),k%2?mul(ivory,.88):ivory);if(k<2)put('sph',trs(n,HY,[rad*.86,rad*.86,rad*.86]),mul(ivory,.94));q=n});   // curved horns
+    // arm: furry upper arm, elbow, forearm with a shaggy cuff, bare paw
+    const H=b.hands&&b.hands[S<0?0:1],hand=H?H.p:at(S*(.56-.1*sw),-.3+sw*.45+(sw?Math.sin(b.air*9+S)*.15:0),.27+sw*.3);
+    const cw=Math.cos(b.tw),wn=Math.sin(b.tw),sh=at(S*.33*cw+.05*wn,.23,.05*cw-S*.33*wn),F=H?H.F:norm(sub(at(-S*.15,-.12,1),bp)),wr=sub(hand,mul(F,.11)),el=elbow(sh,wr,at(S*1,-.1,-.5).map((v,k)=>v-bp[k]),H?.46:.38);
+    furArm(sh,el,wr,c,mid,e,near,1.35,t+id);
+    const A=norm(flat(H?H.A:mul(r,-S),F));if(!close)put('sph',axes(hand,A,cross(F,A),F,[.13,.07,.17]),skinC,e*.5);else drawHand(hand,{F,A,N:mul(cross(A,F),S)},H?H.curl:sw?[.4,.45,.45,.45,.45]:[.2,.1,.1,.1,.1],skinC,e*.5,1.45)}
+  if(b.stun>0)for(let i=0;i<4;i++){const a=t*6+i*1.571;put('sph',trs(at(Math.cos(a)*.4,1.12,Math.sin(a)*.4),0,[.05,.05,.05]),[1,.85,.35],.7)}}
+/* a furry arm: muscles that taper, a round elbow and tufts that sweep back toward the shoulder side */
+function furArm(sh,el,wr,c,mid,e,tufts,z,t){
+  const muscle=(a,b,r1,r2)=>{const m=mix(a,b,.42);put('sph',limb(a,mix(a,b,1.02),r1).map((v,i)=>i>3&&i<7?v*.6:v),c,e);put('cyl',limb(a,b,r2),c,e)};
+  put('sph',trs(sh,0,[.115*z,.115*z,.115*z]),c,e);muscle(sh,el,.092*z,.062*z);put('sph',trs(el,0,[.078*z,.078*z,.078*z]),mid,e);muscle(el,wr,.088*z,.055*z);
+  if(!tufts)return;const out=z<1?.07:.32,row=(a,b,k0,n,r,l,w)=>{const d=sub(b,a),u=norm(d),x=norm(Math.abs(u[1])>.92?cross([1,0,0],u):cross([0,1,0],u)),y=cross(u,x),p=mix(a,b,k0);
+    for(let i=0;i<n;i++){const q=i/n*6.283+k0*5,o=add(mul(x,Math.cos(q)),mul(y,Math.sin(q)));put('cone',limb(add(p,mul(o,r*.55)),add(add(p,mul(o,r+l*out)),add(mul(u,l*.8),[0,-l*.22+Math.sin(t*3+i)*.006,0])),w),i%2?c:mid,e)}};
+  if(z<1){for(const[a,b,k,rad]of[[sh,el,.5,.072],[sh,el,.8,.064],[el,wr,.2,.074],[el,wr,.45,.066],[el,wr,.68,.058]])row(a,b,k,11,rad*z,.17*z,.034*z);return}
+  row(sh,el,.3,7,.075*z,.16*z,.05*z);row(sh,el,.72,6,.07*z,.14*z,.045*z);row(el,wr,.28,7,.075*z,.15*z,.046*z);row(el,wr,.62,8,.068*z,.15*z,.042*z)}
 /* one hand: palm plus five fingers with three joints each */
 const seg=(a,b,r,c,e)=>{const m=limb(a,b,r);for(let i=4;i<7;i++)m[i]*=.78;put('sph',m,c,e)};
 function drawHand(p,b,curl,c,e,z=1){const{F,A,N}=b,at=(o,f,a,n)=>add(o,add(add(mul(F,f*z),mul(A,a*z)),mul(N,n*z)));
   put('sph',axes(p,A,N,F,[.085*z,.042*z,.1*z]),c,e);
+  const pad=mul(c,.72);put('sph',axes(at(p,-.02,0,.026),A,N,F,[.052*z,.02*z,.05*z]),pad,e);                                            // palm pad
   for(let i=0;i<4;i++){let q=at(p,.07-(i===3?.015:0),.062-i*.042,0),th=0;const k=curl[i+1],L=[.9,1,.93,.75][i];
-    [[.062,1.45],[.046,1.65],[.034,1]].forEach(([l,g],j)=>{th+=k*g;const n=at(q,Math.cos(th)*l*L,(1.5-i)*.006*(1-k),Math.sin(th)*l*L);seg(q,n,(.023-j*.002)*z,c,e);q=n})}
+    [[.062,1.45],[.046,1.65],[.034,1]].forEach(([l,g],j)=>{th+=k*g;const n=at(q,Math.cos(th)*l*L,(1.5-i)*.006*(1-k),Math.sin(th)*l*L);seg(q,n,(.023-j*.002)*z,c,e);if(j===2)put('sph',trs(n,0,[.0165*z,.0165*z,.0165*z]),pad,e);q=n})}
   let q=at(p,-.03,.065,.01);const k=curl[0];[.055,.045].forEach((l,j)=>{const g=k*(j?1:.6),d=norm([.7,.72-1.3*g,.22+.75*g]),n=at(q,d[0]*l,d[1]*l,d[2]*l);seg(q,n,.025*z,c,e);q=n})}
 /* bend the arm at the elbow so it reaches from shoulder to wrist */
 function elbow(sh,wr,pole,L){const d=sub(wr,sh),l=len(d),u=mul(d,1/(l||1)),h=Math.sqrt(Math.max(.0036,L*L-l*l/4));let o=flat(pole,u);if(len(o)<.02)o=flat([0,-1,0],u);return add(add(sh,mul(d,.5)),mul(norm(o),h))}
-function arms(){const hot=it[my]&&state==='play',c=hot?[1,.45,.25]:skin,dk=mul(c,.82),e=hot?.15:0;
-  me.hands.forEach((h,i)=>{const p=hp(h),s=i?1:-1,b=handAxes(h,i),sh=add(me.p,toWorld([s*.36,-.2,.02])),wr=sub(p,mul(b.F,.09));
-    const el=elbow(sh,wr,toWorld(h.pole&&mode==='cam'?h.pole:[s*.9,-.45,-.1]),.5),fore=norm(sub(wr,el));
-    put('sph',trs(sh,me.yaw,[.1,.1,.1]),c,e);put('cyl',limb(sh,el,.075),c,e);put('sph',trs(el,me.yaw,[.085,.085,.085]),dk,e);
-    put('cyl',limb(el,wr,.058),c,e);put('sph',trs(sub(wr,mul(fore,.01)),me.yaw,[.062,.062,.062]),c,e);
-    drawHand(p,b,h.curl,dk,e)})}
+function arms(){const hot=it[my]&&state==='play',c=hot?[1,.45,.25]:skin,e=hot?.12:0,paw=hot?[1,.72,.55]:mix(c,[.95,.8,.78],.6),mid=mul(c,.87);
+  me.hands.forEach((h,i)=>{const p=hp(h),s=i?1:-1,b=handAxes(h,i),sh=add(me.p,toWorld([s*.36,-.24,.0])),wr=sub(p,mul(b.F,.085));
+    const el=elbow(sh,wr,toWorld(h.pole&&mode==='cam'?h.pole:[s*.9,-.45,-.1]),.5);
+    furArm(sh,el,wr,c,mid,e,true,.84,performance.now()/1000);drawHand(p,b,h.curl,paw,e*.6,1.08)})}
 function drawRopes(eye){for(const R of ropes){const d=Math.hypot(R.a[0]-eye[0],R.a[2]-eye[2]);if(d>46)continue;const e=R.hot?.5:0,c=R.vine?[.28,.55,.3]:[.86,.7,.45],st=d>24?2:1;
   const at=i=>ropeK<1&&i?mix(R.o[i],R.q[i],ropeK):R.q[i];
   for(let i=0;i<R.n;i+=st){const a=at(i),b=at(Math.min(R.n,i+st));put('cyl',limb(a,b,R.vine?.028:.042),(i/st)%2?mul(c,.86):c,e);
@@ -989,7 +1046,7 @@ function hud(dt){
   c.translate(150,150);c.rotate(me.yaw);{const z=MA>30?2.6:1.5;c.scale(z,z)}const X=AREAS[ar].x,Z=AREAS[ar].z;c.translate(-(me.p[0]-X)*k,-(me.p[2]-Z)*k);c.drawImage(mapBgs[ar],-150,-150);
   bots.forEach(b=>{if(b.off||areaOf(b.p)!==ar)return;c.fillStyle=it[b.id]?'#ff6a3d':b.remote?'#7dffb0':'#fff';c.beginPath();c.arc((b.p[0]-X)*k,(b.p[2]-Z)*k,it[b.id]?7:5,0,7);c.fill()});c.restore();
   c.fillStyle=hot?'#ff6a3d':'#8fe3ff';c.beginPath();c.moveTo(150,136);c.lineTo(160,161);c.lineTo(150,155);c.lineTo(140,161);c.fill();
-  if(mode==='cam'){if((camT+=dt)>.066){camT=0;drawCam($('cam'))}if(raw){const q=$('cm').children;[0,1].forEach(i=>{const d=raw.dist[i];q[i*3+1].firstElementChild.style.width=d===null||!seen[i]?0:clamp((d-.15)/1.1,.03,1)*100+'%';q[i*3+2].textContent=d===null||!seen[i]?'hidden':Math.round(d*100)+' cm'})}lostT=seen[0]&&seen[1]?0:lostT+dt;$('camMsg').textContent=lostT>.6?(seen[0]||seen[1]?'One hand is out of view':'Can’t see your arms'):!TR?.hands?'Arms only, fingers didn’t load':(cfps&&cfps<20?'Camera is only sending '+Math.round(cfps)+' pictures a second. Turn on more light':hfps&&hfps<13?'Slow tracking. Close other tabs':'')||fin[0].age<1&&fin[1].age<1?'Hands '+Math.round(hfps)+', body '+Math.round(fps)+', camera '+Math.round(cfps)+' a second':'Tracking arms, show your hands'}}
+  if(mode==='cam'){if((camT+=dt)>.066){camT=0;drawCam($('cam'))}if(raw){const q=$('cm').children;[0,1].forEach(i=>{const d=raw.dist[i];q[i*3+1].firstElementChild.style.width=d===null||!seen[i]?0:clamp((d-.15)/1.1,.03,1)*100+'%';q[i*3+2].textContent=d===null||!seen[i]?'hidden':(filt.sd=filt.sd||[0,0],Math.abs(d*100-filt.sd[i])>1.6?filt.sd[i]=Math.round(d*100):0,filt.sd[i]+' cm')})}lostT=seen[0]&&seen[1]?0:lostT+dt;$('camMsg').textContent=lostT>.6?(seen[0]||seen[1]?'One hand is out of view':'Can’t see your arms'):!TR?.hands?'Arms only, fingers didn’t load':(cfps&&cfps<20?'Camera is only sending '+Math.round(cfps)+' pictures a second. Turn on more light':hfps&&hfps<13?'Slow tracking. Close other tabs':'')||fin[0].age<1&&fin[1].age<1?'Hands '+Math.round(hfps)+', body '+Math.round(fps)+', camera '+Math.round(cfps)+' a second':'Tracking arms, show your hands'}}
 
 /* ================= GAME FLOW ================= */
 let state='menu',mode='key',acc=0,last=0,rid=0,after=null;
@@ -1004,7 +1061,7 @@ function over(){if(net.on){if(!net.up)nextRound();return}state='over';$('pMenu')
 function toMenu(){state='menu';after=null;rid++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}lm=raw=null;seen=[0,0];cal=null;lastRes=0;fps=0;fin.forEach(f=>{f.t=-1e9;f.lm=null;f.curl=null});if(net.peer)netStop();newFilt();show('menu')}
 function recal(){calLow=0;after='resume';state='cal';calP=0;show('cal')}
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
-for(const k of['nm','gm','nb','diff','tq','skin','reach','tsens','smo','neck']){const v=store('yt_'+k);if(v)$(k).value=v;if(!$(k).value&&$(k).tagName==='SELECT')$(k).selectedIndex=0;$(k).addEventListener('change',()=>store('yt_'+k,$(k).value))}
+for(const k of['nm','gm','nb','diff','tq','skin','reach','tsens','smo','neck','easy','dep']){const v=store('yt_'+k);if(v)$(k).value=v;if(!$(k).value&&$(k).tagName==='SELECT')$(k).selectedIndex=0;$(k).addEventListener('change',()=>store('yt_'+k,$(k).value))}
 const pmShow=()=>{document.querySelectorAll('.join').forEach(e=>e.classList.toggle('hide',$('pm').value!=='join'));$('roomTip').classList.toggle('hide',$('pm').value==='solo')};$('pm').onchange=pmShow;
 {const c=new URLSearchParams(location.search).get('room');if(c){$('pm').value='join';$('code').value=c.slice(0,5).toUpperCase()}pmShow()}
 let starting=false;
