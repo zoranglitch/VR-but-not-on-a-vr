@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yeti Tag</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Lilita+One&display=swap');
+:root{--ink:#eaf4ff;--dim:#a9c0dc;--ice:#8fe3ff;--hot:#ff6a3d;--night:#111d3a;--panel:rgba(14,25,52,.88)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--night);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1,h2,.big{font-family:'Lilita One','Arial Black',Impact,sans-serif;font-weight:400;line-height:1}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hide{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;top:18px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 2px 8px #0a1430}
+#clock{font-size:44px;font-variant-numeric:tabular-nums}
+#role{font-size:22px;color:var(--ice)}
+#role.it{color:var(--hot)}
+#camBox{position:absolute;left:18px;top:18px;width:210px;border-radius:12px;overflow:hidden;background:#0a1430;border:2px solid #37507f}
+#camBox canvas{display:block;width:100%}
+#camMsg{padding:5px 10px;font-size:13px;color:var(--dim)}
+#map{position:absolute;right:18px;bottom:18px;width:150px;height:150px}
+#flash{position:absolute;inset:0;opacity:0;background:radial-gradient(circle,transparent 35%,var(--hot))}
+#toast{position:absolute;top:33%;width:100%;text-align:center;font-size:52px;opacity:0;transition:opacity .25s;text-shadow:0 3px 14px #0a1430}
+#turn{position:absolute;top:50%;font-size:46px;opacity:0;color:var(--ice)}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.panel{background:var(--panel);border-radius:18px;padding:30px 32px;width:min(520px,100%);margin:auto}
+h1{font-size:64px;color:#fff}
+h2{font-size:34px;margin-bottom:10px}
+p{margin:10px 0;color:#d3e2f5}
+.small{font-size:14px;color:var(--dim)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:13px 18px;color:var(--ink);background:#2b4272}
+button:hover{background:#365390}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ice);outline-offset:2px}
+button.main{background:var(--ice);color:#0c2140;font-weight:700}
+button.main:hover{background:#b9eeff}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.row button{flex:1 1 180px}
+.set{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;align-items:center;margin-top:18px;font-size:15px}
+.set input[type=color]{height:30px;padding:2px;background:#1d3058;border:1px solid #3d5789;border-radius:8px}
+.set select{width:100%}
+.set input{width:100%;accent-color:var(--ice)}
+select{font:inherit;color:var(--ink);background:#1d3058;border:1px solid #3d5789;border-radius:8px;padding:6px 8px}
+#err{color:#ffb199}
+.set input[type=text]{font:inherit;color:var(--ink);background:#1d3058;border:1px solid #3d5789;border-radius:8px;padding:6px 10px}
+#code{text-transform:uppercase;letter-spacing:.2em}
+details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
+#net{position:absolute;right:18px;top:18px;text-align:right;font-size:15px;text-shadow:0 1px 5px #0a1430}
+#net b{letter-spacing:.12em}
+#mic{pointer-events:auto;margin-top:6px;padding:7px 12px;font-size:14px}
+#mic.on{background:#2f8a5b}
+#labels div{position:absolute;left:0;top:0;white-space:nowrap;font-size:15px;text-shadow:0 1px 4px #0a1430,0 0 2px #0a1430;will-change:transform}
+#labels .gate{font-family:'Lilita One','Arial Black',sans-serif;font-size:19px}
+#labels .talk{color:#7dffb0}
+#cm{display:grid;grid-template-columns:44px 1fr 54px;gap:3px 8px;align-items:center;padding:6px 10px 0;font-size:13px;font-variant-numeric:tabular-nums}
+#cm i{height:7px;border-radius:4px;background:#22375f;overflow:hidden}#cm i b{display:block;height:100%;background:var(--ice)}
+#who div{display:flex;justify-content:space-between;align-items:center;margin-top:8px}#who button{flex:none;padding:6px 12px;font-size:14px}
+#cal{align-items:flex-end}
+#cal .panel{text-align:center;margin:0 auto 4vh;padding:20px 26px;width:min(620px,100%)}
+#calCam{width:min(420px,100%);border-radius:12px;background:#0a1430}
+#bar{height:12px;border-radius:6px;background:#22375f;margin-top:12px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--ice)}
+@media(max-width:640px){#camBox{width:140px}#map{width:100px;height:100px}h1{font-size:48px}.panel{padding:22px}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud" class="hide">
+  <div id="flash"></div>
+  <div id="top"><div id="clock" class="big">2:00</div><div id="role" class="big">Run!</div></div>
+  <div id="toast" class="big"></div>
+  <div id="turn" class="big"></div>
+  <div id="camBox"><canvas id="cam" width="320" height="240"></canvas><div id="cm"><span>Left</span><i><b></b></i><span></span><span>Right</span><i><b></b></i><span></span></div><div id="camMsg"></div></div>
+  <div id="labels"></div>
+  <div id="net" class="hide"><div>Room <b id="rc"></b></div><div id="rn"></div><button id="mic">Turn mic on (V)</button></div>
+  <canvas id="map" width="300" height="300"></canvas>
+</div>
+
+<div id="menu" class="screen"><div class="panel">
+  <h1>Yeti Tag</h1>
+  <p>You have no legs. Push off the snow with your real arms, climb the trees, and don't get tagged.</p>
+  <div class="set">
+    <label for="nm">Your name</label><input id="nm" type="text" maxlength="12" autocomplete="off" placeholder="Yeti">
+    <label for="pm">Play</label><select id="pm"><option value="solo">Solo against computer yetis</option><option value="host">Host a room for friends</option><option value="join">Join a friend's room</option></select>
+    <label for="code" class="join hide">Room code</label><input id="code" class="join hide" type="text" maxlength="5" autocomplete="off" spellcheck="false" placeholder="ABCDE">
+  </div>
+  <p id="roomTip" class="small hide">Up to 8 people. Players in a room connect directly to each other, so only share the code with people you know.</p>
+  <div class="row">
+    <button class="main" id="goCam">Play with my camera</button>
+    <button id="goKey">Play with keyboard</button>
+  </div>
+  <p id="err" role="alert"></p>
+  <details><summary>Settings</summary><div class="set">
+    <label for="gm">Mode</label><select id="gm"><option value="inf" selected>Infection: tagged players join the hunt</option><option value="tag">Classic tag: one is it</option></select>
+    <label for="nb">Computer yetis</label><input id="nb" type="range" min="0" max="7" step="1" value="7">
+    <label for="diff">Yeti speed</label><select id="diff"><option value="2.1">Sleepy</option><option value="2.8" selected>Awake</option><option value="3.8">Hungry</option></select>
+    <label for="tq">Tracking</label><select id="tq"><option value="lite" selected>Smoothest</option><option value="full">Most accurate body (needs a fast computer)</option></select>
+    <label for="skin">Your fur</label><input id="skin" type="color" value="#b8dbff">
+    <label for="reach">Arm reach</label><input id="reach" type="range" min="1" max="2.4" step=".1" value="1.8">
+    <label for="tsens">Turn speed</label><input id="tsens" type="range" min=".4" max="2" step=".1" value="1">
+  </div></details>
+  <details><summary>Controls</summary>
+  <p class="small">Camera: push off the ground to run, and pull down on walls and trees to climb. Turn your head a little to steer. C resets your floor height. Your video is processed on this device and never sent to other players.</p>
+  <p class="small">Keyboard: mouse looks, W/S swing your arms, Space jumps, hold E facing a wall or tree to climb.</p>
+  <p class="small">Both: V turns your microphone on or off in a room, Esc pauses. Glowing tunnels in the forest walls lead to the other maps.</p></details>
+</div></div>
+
+<div id="cal" class="screen hide"><div class="panel">
+  <canvas id="calCam" width="480" height="360"></canvas>
+  <h2 id="calHead">Starting camera…</h2>
+  <p id="calMsg">Allow the camera if your browser asks.</p>
+  <div id="bar"><i></i></div>
+  <div class="row"><button id="calBack">Back to menu</button></div>
+</div></div>
+
+<div id="pause" class="screen hide"><div class="panel">
+  <h2 id="pHead">Paused</h2><p id="pMsg"></p><div id="who"></div>
+  <div class="row"><button class="main" id="pGo">Keep playing</button><button id="pMenu">Menu</button></div>
+</div></div>
+<video id="vid" playsinline muted class="hide"></video>
+
+<script type="module">
+/* ================= SETTINGS YOU CAN TWEAK ================= */
+const CFG = {
+  round: 120,        // seconds per round
+  gravity: 9.8,      // each map can change this, see AREAS
+  runPush: 1.5,      // speed you get from a ground push (1 = exactly your hand speed)
+  climbPush: 1.7,    // same for walls and trees
+  jumpPush: 1.25,    // same for pushing straight off a surface
+  maxSpeed: 6.8,
+  maxJump: 5.2,
+  glide: .7,         // how fast you slow down while running (lower = slides further)
+  lead: .03,         // seconds of prediction that hide camera delay
+  floorAt: -0.46,    // where your calibrated hand height sits below your eyes
+  arena: 22,
+};
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const rnd = (a=1,b)=> b===undefined ? Math.random()*a : a+Math.random()*(b-a);
+let seed=7; const sr=(a,b)=>{seed=(seed*16807)%2147483647;return a+(seed/2147483647)*(b-a)};
+
+/* ================= VECTORS + MATRICES ================= */
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const len=a=>Math.hypot(a[0],a[1],a[2]), norm=a=>{const l=len(a)||1;return mul(a,1/l)};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function mm(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o}
+const persp=(f,a,n,fr)=>{const t=1/Math.tan(f/2);return new Float32Array([t/a,0,0,0,0,t,0,0,0,0,(fr+n)/(n-fr),-1,0,0,2*fr*n/(n-fr),0])};
+const ortho=(s,n,f)=>new Float32Array([1/s,0,0,0,0,1/s,0,0,0,0,-2/(f-n),0,0,0,-(f+n)/(f-n),1]);
+function look(e,f,up){const z=mul(norm(f),-1),x=norm(cross(up,z)),y=cross(z,x);
+  return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,e),-dot(y,e),-dot(z,e),1])}
+function trs(p,yaw,s){const c=Math.cos(yaw),n=Math.sin(yaw);
+  return new Float32Array([c*s[0],0,-n*s[0],0,0,s[1],0,0,n*s[2],0,c*s[2],0,p[0],p[1],p[2],1])}
+function limb(a,b,r){const d=sub(b,a),l=len(d)||.001,y=mul(d,1/l),x=norm(cross(Math.abs(y[1])>.95?[1,0,0]:[0,1,0],y)),z=cross(x,y),m=mul(add(a,b),.5);
+  return new Float32Array([x[0]*r,x[1]*r,x[2]*r,0,d[0],d[1],d[2],0,z[0]*r,z[1]*r,z[2]*r,0,m[0],m[1],m[2],1])}
+
+/* place a shape using its own three axes */
+const axes=(p,X,Y,Z,s)=>new Float32Array([X[0]*s[0],X[1]*s[0],X[2]*s[0],0,Y[0]*s[1],Y[1]*s[1],Y[2]*s[1],0,Z[0]*s[2],Z[1]*s[2],Z[2]*s[2],0,p[0],p[1],p[2],1]);
+const flat=(v,n)=>sub(v,mul(n,dot(v,n))), mix=(a,b,k)=>add(a,mul(sub(b,a),k));
+
+/* ================= SHAPES (unit size, position+normal) ================= */
+function tri(o,a,b,c,na,nb,nc){const n=na?null:norm(cross(sub(b,a),sub(c,a)));o.push(a,na||n,b,nb||n,c,nc||n)}
+function boxG(){const o=[];for(let ax=0;ax<3;ax++)for(const s of[-.5,.5]){const u=(ax+1)%3,v=(ax+2)%3,q=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(k=>{const p=[0,0,0];p[ax]=s;p[u]=k[0];p[v]=k[1];return p}),n=[0,0,0];n[ax]=s*2;tri(o,q[0],q[1],q[2],n,n,n);tri(o,q[0],q[2],q[3],n,n,n)}return o}
+function sphG(w=14,h=9){const o=[],P=(i,j)=>{const a=i/w*Math.PI*2,b=j/h*Math.PI;return[Math.sin(b)*Math.cos(a),Math.cos(b),Math.sin(b)*Math.sin(a)]};
+  for(let i=0;i<w;i++)for(let j=0;j<h;j++){const a=P(i,j),b=P(i+1,j),c=P(i+1,j+1),d=P(i,j+1);tri(o,a,b,c,a,b,c);tri(o,a,c,d,a,c,d)}return o}
+function cylG(top=1,n=12){const o=[];for(let i=0;i<n;i++){const a=i/n*Math.PI*2,b=(i+1)/n*Math.PI*2,A=[Math.cos(a),Math.sin(a)],B=[Math.cos(b),Math.sin(b)],
+  p=[A[0],-.5,A[1]],q=[B[0],-.5,B[1]],r=[B[0]*top,.5,B[1]*top],s=[A[0]*top,.5,A[1]*top],k=1-top,na=norm([A[0],k,A[1]]),nb=norm([B[0],k,B[1]]);
+  tri(o,p,q,r,na,nb,nb);if(top)tri(o,p,r,s,na,nb,na);const D=[0,-1,0],U=[0,1,0];tri(o,[0,-.5,0],p,q,D,D,D);if(top)tri(o,[0,.5,0],s,r,U,U,U)}return o}
+const G={box:boxG(),sph:sphG(),cyl:cylG(),cone:cylG(0,9)};
+
+/* ================= THE MAP ================= */
+/* Five maps in one world. The forest is the middle and a tunnel leads out of each side.
+   fog/top/lo/hi are colors, sun is sunlight strength, thick is fog, bits is the drifting snow, dust or sparks. */
+const AREAS=[
+  {name:'Frost Hollow',x:0,z:0,g:1,   env:{fog:[.42,.5,.72],hz:[.55,.55,.74],top:[.06,.1,.27],lo:[.24,.25,.42],hi:[.42,.52,.78],sun:[1.05,.72,.5],bits:[.95,.98,1],o:[.013,1,1,.7]}},
+  {name:'Red Canyon',  x:0,z:-60,g:1, env:{fog:[.88,.6,.45],hz:[.98,.7,.5],top:[.3,.42,.7],lo:[.4,.24,.24],hi:[.55,.5,.6],sun:[1.15,.88,.62],bits:[1,.8,.6],o:[.012,0,0,.25]}},
+  {name:'Crystal Caves',x:60,z:0,g:1, env:{fog:[.09,.07,.2],hz:[.1,.08,.2],top:[.03,.02,.08],lo:[.5,.36,.82],hi:[.72,.68,1.15],sun:[0,0,0],bits:[.5,1,.95],o:[.026,0,0,.45]}},
+  {name:'Lantern City',x:0,z:60,g:1,  env:{fog:[.16,.17,.34],hz:[.4,.28,.45],top:[.04,.05,.16],lo:[.36,.3,.5],hi:[.55,.56,.85],sun:[.5,.45,.62],bits:[1,.8,.5],o:[.014,0,1,.3]}},
+  {name:'Cloud Tops',  x:-60,z:0,g:.38,env:{fog:[.78,.85,.98],hz:[1,.84,.85],top:[.35,.55,.92],lo:[.42,.42,.62],hi:[.5,.56,.76],sun:[.46,.36,.28],bits:[1,1,1],o:[.009,0,0,.5]}}];
+AREAS.forEach(a=>a.sol=[]);
+const areaOf=p=>Math.abs(p[0])<30&&Math.abs(p[2])<30?0:Math.abs(p[2])>Math.abs(p[0])?(p[2]<0?1:3):(p[0]>0?2:4);
+const near=p=>AREAS[areaOf(p)].sol, gravAt=p=>CFG.gravity*AREAS[areaOf(p)].g;
+let solids=AREAS[0].sol,stat=[],OX=0,OZ=0,TOP=[.7,.78,.9];         // where the builder is working, and its color for tops
+const inArea=i=>{solids=AREAS[i].sol;OX=AREAS[i].x;OZ=AREAS[i].z};
+function bake(g,p,yaw,s,col,j=.05){const c=Math.cos(yaw),n=Math.sin(yaw);let k=1;
+  for(let i=0;i<G[g].length;i+=2){if(i%6===0)k=1+sr(-j,j);const v=G[g][i],m=G[g][i+1],x=v[0]*s[0],y=v[1]*s[1],z=v[2]*s[2];
+    const q=norm([m[0]/s[0],m[1]/s[1],m[2]/s[2]]);
+    stat.push(OX+p[0]+c*x+n*z,p[1]+y,OZ+p[2]-n*x+c*z,c*q[0]+n*q[2],q[1],-n*q[0]+c*q[2],col[0]*k,col[1]*k,col[2]*k)}}
+const SNOW=[.7,.78,.9],BARK=[.36,.25,.24],ICE=[.42,.66,.86],ROCK=[.4,.43,.56],PINE=[.13,.36,.37],WOOD=[.55,.36,.25];
+function box(x,y,z,w,h,d,col,yaw=0,snow=true){solids.push({t:0,c:[OX+x,y+h/2,OZ+z],h:[w/2,h/2,d/2],cs:Math.cos(yaw),sn:Math.sin(yaw)});
+  bake('box',[x,y+h/2,z],yaw,[w,h,d],col);if(snow)bake('box',[x,y+h+.03,z],yaw,[w+.12,.14,d+.12],TOP,.02)}
+function cyl(x,y,z,r,h,col,snow,pass){solids.push({t:1,x:OX+x,z:OZ+z,r,y0:y,y1:y+h,pass});bake('cyl',[x,y+h/2,z],0,[r,h,r],col);if(snow)bake('cyl',[x,y+h+.02,z],0,[r+.06,.12,r+.06],TOP,.02)}
+/* outer walls. gaps = sides that have a tunnel: 0 north, 1 south, 2 west, 3 east */
+function walls(col,gaps,lo=6,hi=10){const A=CFG.arena;for(let i=0;i<9;i++){const w=A*2/9+.6,p=-A+(i+.5)*A*2/9;
+  [[p,-A-1.4],[p,A+1.4],[-A-1.4,p],[A+1.4,p]].forEach(([x,z],k)=>{const y=i===4&&gaps.includes(k)?4.5:0;box(x,y,z,k<2?w:3,sr(lo,hi)-y,k<2?3:w,col,y?0:sr(-.05,.05))})}}
+const ground=(c)=>bake('box',[0,-.5,0],0,[CFG.arena*2+8,1,CFG.arena*2+8],c,0);
+function tree(x,z,r,h,plat){cyl(x,0,z,r,h,BARK);
+  bake('cone',[x,.2,z],0,[r*1.7,.6,r*1.7],BARK);
+  for(let i=0;i<3;i++){const w=(2.7-i*.7)*(r+.45);bake('cone',[x,h+.7+i*1.25,z],i,[w,2.2,w],PINE,.12);bake('cone',[x,h+1.32+i*1.25,z],i,[w*.5,1.1,w*.5],SNOW,.03)}
+  if(plat)cyl(x,plat,z,r+1.5,.35,WOOD,true,true)}
+{ const A=CFG.arena;
+  ground(SNOW);walls(ICE,[0,1,2,3]);
+  box(0,0,0,8,2.3,8,ROCK,.3);box(5.6,0,2.4,3,1.15,3,ROCK,.3);box(-5.2,0,-3,2.8,1.15,2.8,ROCK,.3);
+  box(0,2.3,0,1.6,1.5,1.6,ICE,.8);
+  tree(-10,-9,.6,8,3.6);tree(-4,-13,.55,7,0);tree(-15,-3,.6,8,3.6);tree(10,-10,.65,8.5,3.4);tree(15,-5,.5,7,0);
+  tree(11,9,.6,8,3.6);tree(4,14,.6,7.5,3.6);tree(-9,11,.7,9,4.2);tree(-16,8,.5,7,0);tree(17,15,.55,7,0);tree(-17,-17,.6,8,0);tree(16,-17,.55,7,0);tree(-3,8,.45,6.5,0);tree(8,-3.5,.45,6.5,0);
+  tree(-6.5,-17.5,.6,9,3.8);tree(6,-14.5,.6,9,0);tree(18,3,.6,9,3.6);tree(-18.5,13.5,.6,9,3.8);tree(9,17.5,.5,8,0);tree(-12.5,3.5,.5,7.5,0);tree(13,-14,.55,8,0);
+  const branch=(x,z,y,a,l)=>{box(x+Math.cos(a)*l/2,y,z+Math.sin(a)*l/2,l,.28,.5,WOOD,-a);solids.at(-1).pass=true};
+  for(const[x,z,y,a]of[[-4,-13,3,0],[-4,-13,4.6,2.4],[15,-5,3,2.2],[15,-5,4.4,-1.8],[-16,8,2.8,.4],[-16,8,4.4,-1.2],[17,15,3,3.4],[-17,-17,3.2,.8],[-17,-17,5,0],[16,-17,3,2.4],[-3,8,2.6,-.6],[-3,8,4,2.6],[8,-3.5,2.8,.9],[8,-3.5,4.2,-2.2],[6,-14.5,3,1.2],[6,-14.5,4.8,-2.6],[9,17.5,3,-1],[-12.5,3.5,2.8,-.4],[-12.5,3.5,4.2,1.9],[13,-14,3.2,2]])branch(x,z,y,a,2.6);
+  const br=(x1,z1,x2,z2,y)=>{const dx=x2-x1,dz=z2-z1,l=Math.hypot(dx,dz);box((x1+x2)/2,y,(z1+z2)/2,l-3.4,.3,.9,WOOD,Math.atan2(-dz,dx),false);solids.at(-1).pass=true};
+  br(-10,-9,-15,-3,3.62);br(11,9,4,14,3.62);
+  for(const [x,z,w,h] of[[-7,3,1.6,1.2],[13,1,2.2,1.7],[1,-9,1.8,1.4],[-13,15,2,1.6],[18,-12,1.8,2.4],[-19,6,1.8,1.3],[3,8.5,1.5,1],[7,17,2,1.4],[-6,19.5,1.6,1.8],[4,-17,2.4,2]])box(x,0,z,w,h,w,x%2?ROCK:ICE,x);
+}
+/* ---- Red Canyon ---- */
+{ inArea(1);TOP=[.93,.62,.42];const R1=[.75,.36,.24],R2=[.62,.27,.22],R3=[.85,.48,.3];ground([.88,.6,.42]);walls(R2,[1],9,13);
+  const mesa=(x,z,w,h,a)=>{box(x,0,z,w,h*.55,w,R1,a);box(x,h*.55,z,w*.72,h*.45,w*.72,R3,a+.2)};
+  mesa(-11,-9,7,5,.2);mesa(11,-10,8,6.5,.5);mesa(-12,9,6,4,.7);mesa(13,8,6.5,5,.1);mesa(0,-3,4.5,3,.4);
+  for(const[x,z,r,h]of[[-3,-14,1,8],[4,-15,.8,7],[-17,0,1.1,8],[18,-1,1,7],[5,4,.8,5.5],[-5,5,.9,6],[6,14,.9,6.5],[-6,15,.8,6],[-18,-17,1.2,9],[18,16,1.1,8],[-1,-19,.9,7]])cyl(x,0,z,r,h,R2,true);
+  const arch=(x,z,a,y)=>{box(x,y,z,9,.9,1.6,R3,a);solids.at(-1).pass=true};arch(-5.5,-6,.35,4.7);arch(5.8,-7,-.5,4.4);arch(.5,-14.5,0,6.6);arch(-8.5,7,.5,3.6);arch(9,6,.3,4.2);
+  for(const[x,z]of[[-8,-1],[8,0],[-15,16],[15,-17],[2,10]]){cyl(x,0,z,.28,2.4,[.3,.55,.35],false);bake('sph',[x,2.4,z],0,[.28,.28,.28],[.3,.55,.35]);cyl(x+.65,1.1,z,.18,1,[.3,.55,.35],false)}
+  for(const[x,z,w]of[[-2,16,1.4],[4,18,1.8],[-10,1,1.6],[16,2,1.5],[1,3,1.2]])box(x,0,z,w,w*.8,w,R1,x)}
+/* ---- Crystal Caves ---- (color above 1.2 glows) */
+{ inArea(2);TOP=[.3,.27,.46];const R=[.25,.22,.38],R2=[.19,.17,.31],CY=[.5,1.9,2],MG=[1.9,.6,1.7],GR=[.7,1.9,.9];ground([.24,.21,.36]);walls(R,[2],10,11);
+  box(0,9,0,48,1.2,48,R2,0,false);
+  for(const[x,z,r]of[[-9,-9,1.6],[9,-8,1.9],[-8,10,1.7],[10,10,1.5],[0,0,2.4],[-16,2,1.2],[17,0,1.3],[1,-16,1.4],[2,17,1.2]]){cyl(x,0,z,r,9,R,false);bake('cone',[x,.8,z],0,[r*1.6,1.7,r*1.6],R2);
+    cyl(x,3.1,z,r+1.7,.4,R2,true,true);if(r>1.5)cyl(x,5.8,z,r+1.3,.4,R2,true,true)}
+  const crystal=(x,z,h,c)=>{solids.push({t:1,x:OX+x,z:OZ+z,r:.35,y0:0,y1:h*.7});for(let i=0;i<4;i++){const a=i*1.7+x;bake('cone',[x+Math.cos(a)*.3*(i>0),h*(i?.28:.5),z+Math.sin(a)*.3*(i>0)],a,[.36,h*(i?.56:1),.36],c,.15)}};
+  [[-4,-6,1.8,CY],[5,-3,2.4,MG],[-12,-2,2,GR],[13,-14,2.6,CY],[-14,-15,2.2,MG],[15,5,2,CY],[-4,6,1.6,MG],[6,6,2.1,GR],[-15,15,2.6,CY],[16,17,2.2,MG],[-2,13,1.8,GR],[7,-18,2,GR],[-19,-7,1.7,CY]].forEach(a=>crystal(...a));
+  for(let i=0;i<34;i++)bake('cone',[sr(-20,20),8.4,sr(-20,20)],0,[sr(.2,.6),-sr(1,2.8),sr(.2,.6)],i%7?R2:CY);
+  const shroom=(x,z,h,c)=>{cyl(x,0,z,.25,h,[.55,.5,.65],false);solids.push({t:1,x:OX+x,z:OZ+z,r:1.3,y0:h,y1:h+.3,pass:true});bake('sph',[x,h+.05,z],0,[1.35,.42,1.35],c)};
+  shroom(-5,-13,1.7,MG);shroom(5,12,2,CY);shroom(12,1,1.6,GR);shroom(-12,6,2.2,MG);shroom(-19,14,1.8,GR);shroom(18,-7,2.3,MG);
+  for(const[x,z,w,h]of[[-6,1,2,1.2],[5,-10,1.8,1.5],[13,14,2.2,1.6],[-14,-7,2,1.4]])box(x,0,z,w,h,w,R,x)}
+/* ---- Lantern City ---- */
+{ inArea(3);TOP=[.33,.35,.5];const LT=[2,1.45,.7];ground([.3,.31,.42]);walls([.27,.26,.42],[0],8,12);
+  const house=(x,z,w,d,h,c)=>{box(x,0,z,w,h,d,c);box(x,h,z,w+.5,.25,d+.5,[.24,.2,.34]);
+    for(let y=1.3;y<h-.6;y+=1.7)for(const s of[-1,1]){for(let i=-1;i<=1;i++){if(sr(0,1)<.25)continue;bake('box',[x+i*w*.3,y,z+s*d/2],0,[w*.15,.8,.08],LT,.2);bake('box',[x+s*w/2,y,z+i*d*.3],0,[.08,.8,d*.15],LT,.2)}}};
+  house(-12,-10,7,7,6,[.55,.36,.42]);house(-3,-11,5,5,4,[.4,.46,.62]);house(11,-11,8,7,7.5,[.5,.42,.6]);house(-14,3,6,8,4.6,[.42,.5,.5]);house(13,3,6,7,5.4,[.62,.44,.38]);house(-9,14,7,6,7,[.45,.4,.62]);house(3,15,6,6,5,[.58,.42,.45]);house(14,15,6,6,4,[.4,.5,.56]);
+  const plank=(x1,z1,x2,z2,y)=>{const dx=x2-x1,dz=z2-z1;box((x1+x2)/2,y,(z1+z2)/2,Math.hypot(dx,dz),.22,.8,WOOD,Math.atan2(-dz,dx),false);solids.at(-1).pass=true};
+  plank(-9,-10,-5,-11,4.1);plank(-.8,-11,7.5,-11,4.2);plank(-13,-6.8,-14,-.8,4.7);plank(-14,6.8,-10,11.3,4.8);plank(-5.8,14,.3,15,5.1);plank(5.8,15,11.2,15,4.2);plank(14,12.2,13,6.3,4.4);plank(13,-.3,11.5,-7.7,5.6);
+  for(const[x,z]of[[-4,-4],[5,-4],[-6,6],[6,7],[0,-19],[-19,-3],[19,-3],[-2,10]]){cyl(x,0,z,.12,3.4,[.16,.16,.24],false);bake('sph',[x,3.6,z],0,[.32,.36,.32],[2.2,1.7,.9],0)}
+  cyl(0,0,1.5,2.6,.7,[.45,.47,.6],true);cyl(0,.7,1.5,.5,2,[.45,.47,.6],false);cyl(0,2.4,1.5,1.4,.3,[.45,.47,.6],true,true);
+  for(const[x,z,w]of[[-7,-5,1.3],[-6,-4.6,.9],[7,1,1.4],[-8,8,1.2],[8,9,1.5],[1,-6,1],[17,9,1.6],[-18,9,1.3]])box(x,0,z,w,w,w,WOOD,x,false);
+  for(const[x,z,y]of[[-8,-10,2.4],[7,-10,2.8],[9.5,3,2.3],[-10.5,3,2.3],[-5,13,2.8]]){box(x,y,z,1.7,.16,2.6,[.8,.35,.38],0,false);solids.at(-1).pass=true}}
+/* ---- Cloud Tops ---- low gravity */
+{ inArea(4);TOP=[1,.98,1.02];const W=[.93,.94,1.02],PK=[1.02,.8,.88],BL=[.7,.82,1.05];ground([.92,.94,1.03]);walls(W,[3],4,8);
+  const puff=(x,z,y,r,c)=>{solids.push({t:1,x:OX+x,z:OZ+z,r,y0:y,y1:y+.5,pass:true});for(let i=0;i<7;i++){const a=i*.9;bake('sph',[x+Math.cos(a)*r*.62,y+.08,z+Math.sin(a)*r*.62],0,[r*.46,.42,r*.46],c,.03)}bake('cyl',[x,y+.3,z],0,[r*.95,.4,r*.95],c,.02)};
+  [[-6,-5,1.6,2.2,PK],[4,-8,2.8,2,BL],[10,-2,4,2.4,W],[7,7,5.4,2.1,PK],[-2,10,6.6,2.3,BL],[-10,6,7.8,2.2,W],[-12,-3,9,2.4,PK],[-4,-12,9.8,2,BL],[5,-14,8.4,2.2,W],[14,-11,6.4,2.4,PK],[16,8,3,2,BL],[-15,13,4.4,2.3,PK],[-16,-14,3.6,2.4,W],[0,0,4.4,1.8,W],[1,-3,11,2.6,PK],[12,16,7.4,2.2,W],[-7,17,2.4,2,BL]].forEach(a=>puff(...a));
+  for(const[x,z,h,c]of[[-9,-9,6,BL],[9,3,7,PK],[-6,4,8,W],[3,14,5,BL],[14,-5,8,W]]){cyl(x,0,z,.6,h,c,false);cyl(x,h,z,1.5,.35,c,true,true)}
+  for(let i=0;i<26;i++)bake('sph',[sr(-21,21),0,sr(-21,21)],0,[sr(.8,2),sr(.15,.4),sr(.8,2)],W,.02);
+  [[1.5,.45,.45],[1.5,.95,.4],[.5,1.4,.6],[.45,.8,1.6]].forEach((c,j)=>{for(let i=0;i<22;i++){const a=i/21*Math.PI,q=9-j*.45;bake('box',[-18+j*.01,Math.sin(a)*q-.3,Math.cos(a)*q],0,[.5,.5,1.5],c,0)}})}
+/* ---- tunnels: solid for both maps they join ---- */
+const GATES=[];
+{ OX=OZ=0;const list=[];
+  [[1,0,-1],[2,1,0],[3,0,1],[4,-1,0]].forEach(([to,dx,dz])=>{solids=[];const X=dx*30,Z=dz*30,al=dx?1:0,c=[null,[2,.9,.45],[1.7,.7,2],[2,1.6,.7],[1,1.6,2]][to],C=mul(AREAS[to].env.lo,1.25);TOP=C;
+    bake('box',[X,-.49,Z],0,al?[18,1,5]:[5,1,18],C,0);
+    for(const s of[-1,1])box(X+(al?0:s*2.65),0,Z+(al?s*2.65:0),al?18:1,4.6,al?1:18,C);
+    box(X,4.1,Z,al?18:6.3,.5,al?6.3:18,C);
+    for(const e of[-1,1]){const x=X+dx*e*9.05,z=Z+dz*e*9.05,k=e<0?c:[.9,1.5,2];for(const s of[-1,1])bake('box',[x+(al?0:s*2.2),2.05,z+(al?s*2.2:0)],0,[.18,4.1,.18],k,0);bake('box',[x,4.05,z],0,al?[.18,.18,4.6]:[4.6,.18,.18],k,0);
+      GATES.push({p:[x,4.9,z],name:AREAS[e<0?to:0].name,from:e<0?0:to})}
+    for(let i=-2;i<=2;i++)bake('sph',[X+dx*i*3,4,Z+dz*i*3],0,[.16,.1,.16],c,0);
+    const at=(u,w)=>[X+dx*u+(al?0:w),Z+dz*u+(al?w:0)],slab=(u,l,h,col)=>{const[x,z]=at(u,0);box(x,0,z,al?l:4.3,h,al?4.3:l,col)},post=(u,w,r,col)=>{const[x,z]=at(u,w);cyl(x,0,z,r,4.1,col,false)};
+    if(to===1){TOP=[.93,.62,.42];slab(-4.5,1.6,.7,[.62,.27,.22]);slab(0,2.2,1.3,[.75,.36,.24]);slab(4.5,1.6,.7,[.62,.27,.22])}                   // canyon: hop the rockfall
+    if(to===2){const R=[.36,.32,.55];post(-5,-1.1,.75,R);post(-1.7,1.1,.75,R);post(1.7,-1.1,.75,R);post(5,1.1,.75,R)}                              // caves: weave between the pillars
+    if(to===3){TOP=[.5,.36,.28];slab(-3,3,.9,WOOD);slab(3,3,.9,WOOD);for(const w of[-1.7,1.7])post(0,w,.16,[.16,.16,.24])}                          // city: crate to crate
+    if(to===4){TOP=[1,.98,1.02];slab(-5,2,.8,[.7,.82,1.05]);slab(-2.6,2.8,1.6,[1.02,.8,.88]);slab(.4,3.2,2.4,[.93,.94,1.02]);slab(3.6,3.2,1.4,[1.02,.8,.88])}   // clouds: climb the staircase
+    list.push([to,solids])});
+  for(const[to,q]of list){AREAS[0].sol.push(...q);AREAS[to].sol.push(...q)}}
+/* safety net: nobody can leave the maps and tunnels */
+const ZONES=[...AREAS.map(a=>[a.x,a.z,CFG.arena+.2,CFG.arena+.2]),[0,-30,2.15,9.5],[0,30,2.15,9.5],[30,0,9.5,2.15],[-30,0,9.5,2.15]];
+function keepIn(q){let b=null,bd=1e9;for(const[x,z,w,d]of ZONES){const X=clamp(q[0],x-w,x+w),Z=clamp(q[2],z-d,z+d),e=(X-q[0])**2+(Z-q[2])**2;if(e<bd){bd=e;b=[X,Math.min(q[1],16),Z];if(!e)break}}return b}
+/* distance from a point to a solid, with outward normal */
+function dist(s,p){
+  if(s.t===0){const dx=p[0]-s.c[0],y=p[1]-s.c[1],dz=p[2]-s.c[2],l=[s.cs*dx-s.sn*dz,y,s.sn*dx+s.cs*dz],q=[0,0,0];let best=-1e9,ax=0,out=0;
+    for(let i=0;i<3;i++){const e=Math.abs(l[i])-s.h[i];if(e>best){best=e;ax=i}if(e>0){q[i]=e*Math.sign(l[i]);out+=e*e}}
+    let n,d;if(out>0){d=Math.sqrt(out);n=mul(q,1/d)}else{d=best;n=[0,0,0];n[ax]=Math.sign(l[ax])||1}
+    return{d,n:[s.cs*n[0]+s.sn*n[2],n[1],-s.sn*n[0]+s.cs*n[2]]}}
+  const dx=p[0]-s.x,dz=p[2]-s.z,r=Math.hypot(dx,dz)||1e-4,er=r-s.r,m=(s.y0+s.y1)/2,ey=Math.abs(p[1]-m)-(s.y1-s.y0)/2,sy=Math.sign(p[1]-m)||1,u=[dx/r,dz/r];
+  if(er>0&&ey>0){const d=Math.hypot(er,ey);return{d,n:[u[0]*er/d,sy*ey/d,u[1]*er/d]}}
+  return er>ey?{d:er,n:[u[0],0,u[1]]}:{d:ey,n:[0,sy,0]}}
+/* push a ball out of everything it overlaps */
+/* wooden platforms can be climbed through from below: skip those whose top is above skipAbove */
+const topOf=s=>s.t?s.y1:s.c[1]+s.h[1];
+function resolve(p,r,skipAbove=1e9){let q=p,hit=null;
+  for(let k=0;k<3;k++){let any=false;
+    if(q[1]<r){q=[q[0],r,q[2]];hit=hit||[0,1,0];any=true}
+    for(const s of near(q)){if(s.pass&&topOf(s)>skipAbove)continue;const h=dist(s,q);if(h.d<r-1e-5){q=add(q,mul(h.n,r-h.d));if(!hit||h.n[1]>hit[1])hit=h.n;any=true}}
+    if(!any)break}
+  q=keepIn(q);
+  return{p:q,n:hit}}
+const HR=.1;
+function sweep(a,b){const d=sub(b,a),n=Math.max(1,Math.ceil(len(d)/.07));let p=a;
+  for(let i=1;i<=n;i++){p=add(a,mul(d,i/n));const h=resolve(p,HR,me.p[1]);if(h.n)return{p:h.p,n:h.n}}return{p,n:null}}
+
+/* ================= PLAYER: hand-powered movement ================= */
+const me={p:[0,1,0],v:[0,0,0],yaw:0,pitch:0,hist:[],hands:[0,1].map(i=>({off:[i?.35:-.35,-.5,.35],want:[i?.35:-.35,-.5,.35],pos:[0,0,0],on:false,at:null,n:null,
+  u:[0,0,0],curl:[.15,.15,.15,.15,.15],F:null,A:null,pole:null}))};
+const hp=h=>h.on?h.at:h.pos;
+const toWorld=v=>{const f=fwd(me.yaw),r=right(me.yaw);return[r[0]*v[0]+f[0]*v[2],v[1],r[2]*v[0]+f[2]*v[2]]};
+const fwd=y=>[-Math.sin(y),0,-Math.cos(y)], right=y=>[Math.cos(y),0,-Math.sin(y)];
+const handWorld=h=>{const f=fwd(me.yaw),r=right(me.yaw);return[me.p[0]+r[0]*h.off[0]+f[0]*h.off[2],me.p[1]+h.off[1],me.p[2]+r[2]*h.off[0]+f[2]*h.off[2]]};
+const BR=.32;
+/* Hands push, they never glue. A hand on a surface only adds speed: pushing back speeds you up,
+   but a hand that is resting, slowing down or swinging forward again just slides. */
+function stepMe(dt){
+  const touch=[];
+  for(const h of me.hands){
+    const o=[...h.off],k=1-Math.exp(-dt*42),ku=1-Math.exp(-dt*30);
+    for(let i=0;i<3;i++){h.off[i]+=(h.want[i]-h.off[i])*k;h.u[i]+=((h.off[i]-o[i])/dt-h.u[i])*ku}
+    const T=handWorld(h);
+    const was=h.on;if(len(sub(T,h.pos))>1.6)h.pos=resolve(T,HR,me.p[1]).p;
+    let q=sweep(h.pos,T);
+    if(!q.n&&was){const e=resolve(sub(T,mul(h.n,.02)),HR,me.p[1]);if(e.n)q={p:T,n:e.n}}     // within 2 cm still counts as touching, so contact doesn't flicker
+    if(q.n){h.on=true;h.n=q.n;const deep=dot(sub(T,q.p),q.n);h.pos=resolve(sub(T,mul(q.n,deep)),HR,me.p[1]).p;h.at=h.pos;
+      touch.push({h,n:q.n,need:Math.max(0,-deep),push:mul(toWorld(h.u),-1)});h.age=was?(h.age||0)+dt:0;if(!was)thump(.25+Math.min(len(h.u),5)*.12)}
+    else{h.on=false;h.pos=q.p}
+  }
+  let v=me.v,ground=false,wall=false,drive=false,still=0,c=[0,0,0];
+  const ff=fwd(me.yaw);
+  /* Going backwards has to be on purpose: both hands shoving forward together (or the S key). One hand swinging
+     forward, leaning, or a tracking glitch never moves you back, and pushing forward always works. */
+  const floor=touch.filter(t=>t.n[1]>.6),shove=mode==='key'?!!(key.KeyS||key.ArrowDown):floor.length>1&&floor.every(t=>dot(t.push,ff)<-.8);
+  me.back=shove?(me.back||0)+dt:0;const backOK=me.back>.16&&dot(v,ff)<.6;
+  for(const t of touch){const g=t.n[1]>.6;g?ground=true:wall=true;
+    const more=t.need-dot(c,t.n);if(more>0)c=add(c,mul(t.n,more));                    // keep the hand out of the surface
+    const pn=dot(t.push,t.n);if(g?pn>.8:pn>1.5&&t.h.age>.07){const w=Math.min(pn*CFG.jumpPush,CFG.maxJump),cur=dot(v,t.n);if(w>cur)v=add(v,mul(t.n,w-cur))}   // shove off = jump
+    let p=flat(t.push,t.n);const sp=len(p);if(sp<.35)still++;
+    const isBack=dot(p,ff)<-.2*sp;
+    if(g){if(sp<.45||(isBack&&!backOK))continue}                  // swinging forward again: slide, don't brake
+    else if(sp<.45||p[1]<-.2)continue;
+    const want=Math.min(sp*(g?CFG.runPush:CFG.climbPush),g?(isBack?2.6:CFG.maxSpeed):4),d=mul(p,1/sp),cur=dot(v,d);
+    if(want>cur){v=add(v,mul(d,(want-cur)*(1-Math.exp(-dt*28))));drive=true}
+    else if(cur>0&&want>cur*.6)drive=true}
+  me.rest=touch.length>1&&still===touch.length?(me.rest||0)+dt:0;      // both hands planted for a moment = stop
+  const hs=Math.hypot(v[0],v[2]);if(hs>CFG.maxSpeed){v[0]*=CFG.maxSpeed/hs;v[2]*=CFG.maxSpeed/hs}
+  if(ground){if(v[1]<0)v[1]=0;const b=-dot(v,ff);if(b>0&&!backOK)v=add(v,mul(ff,b*(1-Math.exp(-4*dt))));          // hands on the ground stop a backwards slide
+    if(!drive){const f=Math.exp(-(me.rest>.2?4.5:CFG.glide)*dt);v[0]*=f;v[2]*=f}if(v[1]>0)v[1]-=gravAt(me.p)*dt}
+  else if(wall){if(!drive){v[1]-=gravAt(me.p)*.3*dt;if(v[1]<-.7)v[1]=-.7}for(const t of touch){const o=dot(v,t.n);if(!(dot(t.push,t.n)>1.5&&t.h.age>.07)&&o>-.7&&o<1.5)v=add(v,mul(t.n,-.7-o))}}      // stay close to the wall while climbing
+  else v[1]-=gravAt(me.p)*dt;
+  const cl=len(c),mx=10*dt;if(cl>mx)c=mul(c,mx/cl);
+  const q=body(add(add(me.p,mul(v,dt)),c));me.p=q.p;
+  if(q.n){const k=dot(v,q.n);if(k<0)v=sub(v,mul(q.n,k));if(q.n[1]>.6&&!ground){const f=Math.exp(-1.5*dt);v[0]*=f;v[2]*=f}}
+  me.v=v;
+}
+/* finger direction, thumb side and palm direction, in the world */
+function handAxes(h,i){const s=i?1:-1;let F,A;
+  if(h.F&&mode==='cam'){F=norm(toWorld(h.F));A=norm(flat(toWorld(h.A),F))}
+  else if(h.on&&Math.abs(h.n[1])<.6){F=norm(flat([0,1,0],h.n));A=mul(cross(h.n,F),i?1:-1)}
+  else{F=norm(toWorld([-s*.18,-.08,1]));A=norm(flat(toWorld([-s,0,0]),F))}
+  return{F,A,N:mul(cross(A,F),s)}}
+
+const body=p=>resolve(p,BR,p[1]);
+
+/* ================= YETI BOTS ================= */
+const NAMES=['Moss','Plum','Biscuit','Fig','Pebble','Waffle','Juniper'],COL=[[.45,.78,.52],[.68,.5,.88],[.95,.8,.45],[.9,.5,.68],[.55,.6,.7],[.75,.55,.38],[.3,.62,.72]],N=8;
+let my=0,ent=[],bots=[],it=Array(N).fill(false),gm='inf',cool=0,botSpeed=3.5,caughtAt=null,skin=[.72,.86,1];   // it[0] = you, it[1..] = yetis
+/* 8 slots. Slot `my` is you, every other slot is a computer yeti, a friend, or empty (off). */
+const posOf=i=>i===my?me.p:ent[i].p, here=i=>i===my||!ent[i].off, nameOf=i=>i===my?'You':ent[i].name;
+const HOMES=[[-12,-14],[12,-14],[0,-11],[-18,-7],[18,-8],[-7,7],[8,6],[4,-19]];
+function newBot(id){const[x,z]=HOMES[(id+7)%8];return{id,name:NAMES[(id+6)%7],col:COL[(id+6)%7],p:[x,.5,z],v:[0,0,0],yaw:0,t:rnd(.5),air:0,side:1,sideT:0,climb:Math.random()<.5,leap:2,ph:0,stun:0,away:0,area:0,off:false,remote:false,hands:null}}
+function fillSlots(){ent=[];for(let i=0;i<N;i++)ent[i]=i===my?null:(ent[i]||newBot(i));bots=ent.filter(Boolean);setBots()}
+function setBots(){let free=+$('nb').value;for(const b of bots)if(!b.remote){const on=free-->0;if(on&&b.off)Object.assign(b,newBot(b.id));b.off=!on}}
+const pickIt=()=>{it=Array(N).fill(false);const c=[...Array(N).keys()].filter(i=>here(i)&&(net.on||i!==my));if(c.length&&(net.on?c.length>1:true))it[c[Math.floor(rnd(c.length))]]=true;cool=3};
+function spawn(){
+  me.p=[my?(my-4)*1.1:0,1,13.5+(my%2)];me.v=[0,0,0];me.yaw=0;me.pitch=0;me.hands.forEach(h=>{h.on=false;h.pos=handWorld(h)});
+  fillSlots();pickIt();caughtAt=null}
+function stepBot(b,id,dt){
+  // yetis stay in one map, then follow when every person has left it
+  const people=[...Array(N).keys()].filter(i=>i===my||ent[i].remote).map(posOf);
+  if(people.some(p=>areaOf(p)===b.area))b.away=0;else if((b.away+=dt)>2.5+id*.6){const a=areaOf(people[Math.floor(rnd(people.length))]),c=AREAS[a];b.area=a;b.away=0;b.v=[0,0,0];
+    const o=HOMES.map(([x,z])=>[c.x+x,.6,c.z+z]).sort((x,y)=>Math.min(...people.map(p=>len(sub(p,y))))-Math.min(...people.map(p=>len(sub(p,x)))));b.p=o[Math.floor(rnd(4))]}
+  const C=AREAS[b.area],isIt=it[id];let dir,tgt=null;
+  if(isIt){tgt=b.p;let bd=1e9;for(let i=0;i<N;i++)if(!it[i]&&here(i)&&areaOf(posOf(i))===b.area){const d=len(sub(posOf(i),b.p));if(d<bd){bd=d;tgt=posOf(i)}}dir=tgt===b.p?[Math.cos(b.ph),0,Math.sin(b.ph)]:sub(tgt,b.p);b.ph+=rnd(-1,1.3)*dt}
+  else{let e=[0,0,1],d=1e9;for(let i=0;i<N;i++)if(it[i]&&here(i)&&areaOf(posOf(i))===b.area){const q=sub(b.p,posOf(i)),l=len(q);if(l<d){d=l;e=q}}dir=mul(norm([e[0],0,e[2]]),d<14?1:.25);
+    dir=add(dir,[Math.cos(b.ph)*.5,0,Math.sin(b.ph)*.5]);b.ph+=rnd(-2,2.4)*dt;
+    const lim=CFG.arena-5;for(const k of[0,2]){const q=b.p[k]-(k?C.z:C.x);if(Math.abs(q)>lim)dir[k]-=Math.sign(q)*(Math.abs(q)-lim)*.45}}
+  dir[1]=0;dir=norm(dir);
+  if(b.sideT>0){b.sideT-=dt;dir=norm(add(mul(dir,.4),mul([dir[2],0,-dir[0]],b.side)))}
+  b.stun-=dt;const frozen=(isIt&&cool>0)||b.stun>0;b.t-=dt;b.leap-=dt;const G0=gravAt(b.p);b.v[1]-=G0*dt;
+  const r=resolve(add(b.p,mul(b.v,dt)),.42,b.v[1]>0?-1:1e9),L=CFG.arena-.8;b.p=[clamp(r.p[0],C.x-L,C.x+L),r.p[1],clamp(r.p[2],C.z-L,C.z+L)];b.air+=dt;
+  if(r.n){const k=dot(b.v,r.n);if(k<0)b.v=sub(b.v,mul(r.n,k));
+    if(r.n[1]>.6){b.air=0;const f=Math.exp(-7*dt);b.v[0]*=f;b.v[2]*=f;
+      if(b.t<=0&&!frozen){const sp=botSpeed*(isIt?1.45:1.32);b.v=[dir[0]*sp,rnd(2.2,2.9),dir[2]*sp];b.t=rnd(.5,.62);
+        if(tgt){const dy=tgt[1]-b.p[1],h=Math.hypot(tgt[0]-b.p[0],tgt[2]-b.p[2]);
+          if(dy>1.2&&h<4.5&&b.leap<0){const vy=Math.sqrt(2*G0*(dy+1)),T=vy/G0*1.3;b.v=[(tgt[0]-b.p[0])/T,vy,(tgt[2]-b.p[2])/T];b.leap=3}}}}
+    else if(Math.abs(r.n[1])<.4&&!frozen){const up=tgt?tgt[1]>b.p[1]+.8:b.climb&&b.p[1]<4.5;
+      if(up){b.v[1]=2.8;b.v[0]=dir[0]*1.5;b.v[2]=dir[2]*1.5}
+      else if(b.sideT<=0){b.sideT=rnd(.5,1);b.side=Math.random()<.5?-1:1;b.climb=Math.random()<.45}}}
+  if(len(b.v)>.4||isIt){const w=Math.atan2(-dir[0],-dir[2]);let d=w-b.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));b.yaw+=d*Math.min(1,dt*7)}
+}
+function tag(from,to){            // only the host (or solo player) decides tags
+  if(gm==='tag'){it[from]=false;cool=1.6}it[to]=true;if(ent[to]&&!ent[to].remote)ent[to].stun=Math.max(ent[to].stun,gm==='tag'?0:1);
+  net.send({t:'tag',f:from,o:to});tagged(from,to)}
+function tagged(from,to){
+  if(to===my){tagsOnMe++;if(caughtAt===null)caughtAt=CFG.round-left;toast(gm==='tag'?'You’re it!':'You’re infected!');flash=1;sting(160)}
+  else if(from===my){myTags++;toast('Tagged '+nameOf(to)+'!');sting(520)}else if(gm==='inf')blip(260,180,.15,.08)}
+let myStun=0;
+function stepTags(dt){cool-=dt;if(cool>0)return;
+  for(let i=0;i<N;i++){if(!it[i]||!here(i)||(i===my?myStun:ent[i].stun)>0)continue;const E=ent[i];
+    for(let j=0;j<N;j++){if(it[j]||!here(j))continue;const c=posOf(j);
+      const hit=i===my?me.hands.some(h=>len(sub(hp(h),c))<.75)||len(sub(me.p,c))<.85:E.remote?(E.hands||[]).some(h=>len(sub(h.p,c))<.85)||len(sub(E.p,c))<.95:len(sub(c,E.p))<(j!==my?1.05:1);
+      if(hit){tag(i,j);if(gm==='tag')return}}}}
+/* ================= CAMERA ARM TRACKING ================= */
+const vid=$('vid');let TR=null,loadedQ='',fps=0,NOW=0,stream=null,lastVT=-1,lm=null,wl=null,seen=[0,0],raw=null,cal=null,steer=0,lostT=0;
+class Smooth{constructor(min=1.6,beta=5){this.m=min;this.b=beta;this.x=null;this.d=0}   // One Euro filter
+  f(x,dt){if(this.x===null){this.x=x;return x}const al=c=>{const t=1/(2*Math.PI*c);return 1/(1+t/dt)};const v=(x-this.x)/dt;this.d+=al(1)*(v-this.d);this.x+=al(this.m+this.b*Math.abs(this.d))*(x-this.x);return this.x}}
+let filt;const newFilt=()=>filt={h:[0,1].map(()=>[new Smooth(2.2,7),new Smooth(2.2,7),new Smooth(1.5,5.5)]),yaw:new Smooth(1.2,.4),pit:new Smooth(.8,.3),z:null,bias:[null,null],bad:[0,0],t:[0,0]};newFilt();
+async function startCam(){
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('This page can’t use the camera here. Open the file in Chrome or Edge, or host it on an https site such as GitHub Pages.');
+  if(!stream){try{stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},frameRate:{ideal:60},facingMode:'user'},audio:false})}
+    catch(e){throw new Error(e.name==='NotAllowedError'?'The camera was blocked. Allow it from the icon in your address bar, then try again.':e.name==='NotFoundError'?'No camera found. Plug one in, or play with the keyboard.':'The camera wouldn’t start. Close other apps that are using it, then try again.')}
+    vid.srcObject=stream;await vid.play();if(byFrame)vid.requestVideoFrameCallback(onFrame)}
+  const q=$('tq').value;
+  if(loadedQ!==q){$('calHead').textContent='Loading arm and finger tracking…';$('calMsg').textContent='The first load can take a little while.';
+    stopTrackers();const mk=k=>startWorker(k,q).catch(e=>{console.warn(k,'runs on the main thread:',e);return loadModel(LIB,q,k).then(m=>({k,m,q,busy:false,sent:0,bad:0}))});
+    try{const[a,b]=await Promise.all([mk('pose'),mk('hands').catch(e=>{console.error('Finger tracking unavailable',e);return null})]);TR={pose:a,hands:b}}
+    catch(e){console.error(e);throw new Error('Arm tracking couldn’t load. It needs internet access, so check your connection and try again.')}
+    loadedQ=q}
+}
+function stopTrackers(){if(TR)for(const k in TR)TR[k]?.w?.terminate();TR=null;loadedQ=''}
+const LIB='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+/* Loads one tracker. Also runs inside the workers, so it must not use anything outside itself. */
+async function loadModel(base,q,kind){
+  const M=await import(base+'/vision_bundle.mjs'),fs=await M.FilesetResolver.forVisionTasks(base+'/wasm'),at='https://storage.googleapis.com/mediapipe-models/';
+  const C=kind==='pose'?M.PoseLandmarker:M.HandLandmarker,path=kind==='pose'?`pose_landmarker/pose_landmarker_${q}/float16/1/pose_landmarker_${q}.task`:'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+  const extra=kind==='pose'?{numPoses:1}:{numHands:2,minHandDetectionConfidence:.35,minHandPresenceConfidence:.35,minTrackingConfidence:.35};
+  let err;for(const delegate of['GPU','CPU'])try{return await C.createFromOptions(fs,{baseOptions:{modelAssetPath:at+path,delegate},runningMode:'VIDEO',...extra})}catch(e){err=e}throw err}
+function detect(m,img,t){const r=m.detectForVideo(img,t);return{L:r.landmarks||[],W:r.worldLandmarks||[],t}}
+/* Body and hands each get their own thread, so neither waits for the other and the game never waits for them */
+function startWorker(k,q){return new Promise((ok,no)=>{
+  const src=`${loadModel}\n${detect}\nlet m;onmessage=async({data:d})=>{if(d.base){try{m=await loadModel(d.base,d.q,d.k);postMessage({ready:1})}catch(e){postMessage({fail:String(e)})}return}
+    try{postMessage(detect(m,d.img,d.t))}catch(e){postMessage({err:String(e)})}d.img.close()}`;
+  let w;try{w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})))}catch(e){return no(e)}
+  const T={k,w,q,busy:false,sent:0,bad:0},timer=setTimeout(()=>die('timed out'),45000),die=e=>{clearTimeout(timer);w.terminate();no(e)};
+  w.onerror=e=>die(e.message||'worker error');
+  w.onmessage=({data:d})=>{if(d.fail)return die(d.fail);clearTimeout(timer);w.onerror=null;
+    w.onmessage=({data})=>{if(!TR||TR[k]!==T)return;T.busy=false;if(data.err){if(++T.bad>8)useMain(T)}else{T.bad=0;got(k,data)}pump()};ok(T)};
+  w.postMessage({base:LIB,q,k})})}
+async function useMain(T){       // this thread isn't working on this computer: track in the page instead
+  console.warn('Switching',T.k,'tracking to the main thread');T.w?.terminate();T.w=null;T.m=null;T.busy=false;T.bad=0;
+  try{T.m=await loadModel(LIB,T.q,T.k)}catch(e){console.error(e);if(T.k==='pose'){stopTrackers();toMenu();$('err').textContent='Arm tracking stopped working. Reload the page and try again.'}}}
+/* Real distance from the camera, from how big something looks. FOC is a typical webcam lens. */
+const FOC=.8;
+function depth(L,W,ids,asp){let a=0,b=0,c=0,d=0;const n=ids.length;for(const i of ids){a+=L[i].x/n;b+=L[i].y/n;c+=W[i].x/n;d+=W[i].y/n}
+  let p=0,q=0;for(const i of ids){p+=(L[i].x-a)**2+((L[i].y-b)*asp)**2;q+=(W[i].x-c)**2+(W[i].y-d)**2}return FOC/Math.max(.05,Math.sqrt(p/Math.max(q,1e-6)))}
+/* Turn landmarks into arm positions relative to the shoulders, plus head direction.
+   The body tracker always has a rough answer. The hand tracker is far more precise, especially for reaching
+   forward, so it takes over when it can see the hand and keeps correcting the body tracker when it can't. */
+const ALL=[...Array(21).keys()],fin=[0,1].map(()=>({curl:null,F:null,A:null,age:9,lm:null,W:null,t:-1e9,z:null}));
+/* one new arm position, measured at time t. Also remembers its speed, so the game can fill in the time between camera frames */
+function sample(i,v,t){
+  const first=!raw.t[i],dt=clamp((t-raw.t[i])/1000,.004,.25);if(!first&&t<=raw.t[i])return;
+  if(!first){const g=raw.h[i].map((x,k)=>x+raw.v[i][k]*dt);if(len(sub(v,g))>.4&&++filt.bad[i]<3)return}   // ignore one-frame glitches
+  filt.bad[i]=0;raw.t[i]=t;raw.h[i]=v.map((x,k)=>filt.h[i][k].f(x,dt));raw.v[i]=filt.h[i].map(f=>f.d)}
+let lastRes=0;
+function got(k,d){const asp=vid.videoHeight/vid.videoWidth||.75;if(k==='pose')gotPose(d.L[0]||null,d.W[0]||null,asp,d.t);else gotHands(d.L,d.W,asp,d.t)}
+/* The body tracker knows where your shoulders, elbows and head are, and roughly where your hands are */
+function gotPose(L,W,asp,t){
+  const dt=clamp((t-(lastRes||t-33))/1000,.004,.25);lastRes=t;fps=fps?fps+(1/dt-fps)*.08:30;
+  lm=L;wl=W;if(!L||!W){seen=[0,0];return}
+  if(!raw)raw={h:[0,0],v:[[0,0,0],[0,0,0]],t:[0,0],rough:[null,null],dist:[null,null]};
+  const zb=clamp(depth(L,W,[0,7,8,11,12],asp),.25,4);filt.z=filt.z===null?zb:filt.z+(zb-filt.z)*(1-Math.exp(-dt*3));
+  const Z=filt.z,k=1-Math.exp(-dt*14),S=[((L[11].x+L[12].x)/2-.5)*Z/FOC,((L[11].y+L[12].y)/2-.5)*asp*Z/FOC,Z];raw.S=raw.S?mix(raw.S,S,k):S;
+  const mid=q=>(W[11][q]+W[12][q])/2;
+  for(let i=0;i<2;i++){const w=W[i?16:15],e=W[i?12:11],q=L[i?16:15],fresh=t-fin[i].t<120;        // 15 = left wrist, 16 = right wrist
+    const inFrame=q.x>-.05&&q.x<1.05&&q.y>-.05&&q.y<1.08;raw.rough[i]=[-(w.x-mid('x')),-(w.y-mid('y')),-(w.z-e.z)];
+    seen[i]=fresh||((q.visibility??1)>.35&&inFrame)?1:0;
+    if(!fresh&&(seen[i]||!raw.t[i])){const v=filt.bias[i]?add(raw.rough[i],filt.bias[i]):raw.rough[i];sample(i,v,t);setDist(i,Z-raw.rough[i][2],dt)}}
+  const ex=(L[7].x+L[8].x)/2,ey=(L[7].y+L[8].y)/2,ed=Math.max(.01,Math.hypot(L[7].x-L[8].x,(L[7].y-L[8].y)*asp));
+  raw.e=[0,1].map(i=>{const e=W[i?14:13],s=W[i?12:11];return[-(e.x-s.x),-(e.y-s.y),-(e.z-s.z)]});       // elbow, from its shoulder
+  raw.yaw=filt.yaw.f(-(L[0].x-ex)/ed,dt);raw.pit=filt.pit.f((L[0].y-ey)*asp/ed,dt)}
+const setDist=(i,z,dt)=>raw.dist[i]=raw.dist[i]===null?z:raw.dist[i]+(z-raw.dist[i])*(1-Math.exp(-dt*12));
+const bend=(a,b,c)=>Math.acos(clamp(dot(norm(sub(b,a)),norm(sub(c,b))),-1,1));
+/* The hand tracker is far more precise, and a hand's size in the picture gives its real distance from the screen */
+function gotHands(Ls,Ws,asp,t){
+  fin.forEach(f=>f.lm=null);if(!lm||!raw)return;
+  const at=i=>t-fin[i].t<250?fin[i].at:lm[15+i],pairs=[];Ls.forEach((L,j)=>[0,1].forEach(i=>pairs.push({i,j,d:Math.hypot(L[0].x-at(i).x,L[0].y-at(i).y)})));pairs.sort((a,b)=>a.d-b.d);
+  const used=new Set();for(const{i,j,d}of pairs){if(d>.28||fin[i].lm||used.has(j))continue;used.add(j);
+    const v=Ws[j].map(p=>[-p.x,-p.y,-p.z]),f=fin[i],gap=clamp((t-f.t)/1000,.004,.25);f.lm=Ls[j];f.at=Ls[j][0];f.W=Ws[j];f.age=0;f.t=t;seen[i]=1;
+    f.curl=[clamp((bend(v[1],v[2],v[3])+bend(v[2],v[3],v[4]))/1.5,0,1)];
+    for(const k of[5,9,13,17])f.curl.push(clamp((bend(v[0],v[k],v[k+1])*.8+bend(v[k],v[k+1],v[k+2])+bend(v[k+1],v[k+2],v[k+3])*.6-.25)/2.7,0,1));
+    f.F=norm(sub(v[9],v[0]));f.A=norm(flat(sub(v[5],v[17]),f.F));
+    const z=clamp(depth(f.lm,f.W,ALL,asp),.12,4),S=raw.S,m=[S[0]-(f.lm[0].x-.5)*z/FOC,S[1]-(f.lm[0].y-.5)*asp*z/FOC,S[2]-z];
+    if(raw.rough[i]){const b=sub(m,raw.rough[i]);filt.bias[i]=filt.bias[i]?mix(filt.bias[i],b,.15):b}
+    sample(i,m,t);setDist(i,z,gap)}}
+let frameNo=0,frameT=0;const byFrame='requestVideoFrameCallback'in HTMLVideoElement.prototype;
+function onFrame(now,m){frameNo++;const c=m.captureTime;frameT=c&&now-c>0&&now-c<200?c:now;if(stream)vid.requestVideoFrameCallback(onFrame);pump()}   // runs once per real camera frame, with the moment it was taken
+function track(now){NOW=now;if(!byFrame&&vid.currentTime!==lastVT){lastVT=vid.currentTime;frameNo++;frameT=now}pump()}
+function pump(){const t=performance.now();if(!frameNo||!TR||!stream||vid.readyState<2)return;
+  for(const k in TR){const T=TR[k];if(!T||T.vt===frameNo)continue;const ft=T.ft=Math.max(frameT,(T.ft||0)+1);
+    if(T.busy){if(t-T.sent>5000)useMain(T);continue}
+    if(T.w){T.busy=true;T.sent=t;T.vt=frameNo;const w=T.w;createImageBitmap(vid).then(img=>T.w===w?w.postMessage({img,t:ft},[img]):img.close()).catch(()=>T.busy=false)}
+    else if(T.m){T.vt=frameNo;try{got(k,detect(T.m,vid,ft))}catch(e){}}}}
+/* ---- fingers ---- */
+function applyFingers(dt){
+  me.hands.forEach((h,i)=>{const f=fin[i],k=1-Math.exp(-dt*24);f.age+=dt;
+    if(raw?.e)h.pole=raw.e[i];
+    if(f.curl&&f.age<1.2){h.curl=h.curl.map((c,j)=>c+(f.curl[j]-c)*k);h.F=h.F?norm(mix(h.F,f.F,k*.7)):f.F;h.A=h.A?norm(mix(h.A,f.A,k*.7)):f.A}
+    else{h.curl=h.curl.map(c=>c+(.15-c)*k*.3);h.F=h.A=null}})}      // hand hidden for a while: relax
+function applyCam(dt){
+  if(!raw?.S||!cal)return;const g=+$('reach').value;
+  for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],ah=clamp((NOW-raw.t[i])/1000,0,.09)*.85+CFG.lead*.4,r=raw.h[i].map((x,k)=>x+clamp(raw.v[i][k]*ah,-.13,.13));   // where the hand is now, not where the camera last saw it
+    h.lost=seen[i]?0:(h.lost||0)+dt;
+    if(h.lost>.4)h.want=[i?.45:-.45,-.35,.25];     // arm out of view: relax it
+    else h.want=[clamp(r[0]*g*.9,-1.2,1.2),clamp(CFG.floorAt+(r[1]-c[1])*g,-1.25,1.2),clamp(.62+(r[2]-c[2])*g,-.35,1.4)]}
+  const y=raw.yaw-cal.yaw,dz=.13;steer=Math.abs(y)<dz?0:Math.sign(y)*Math.min(1,(Math.abs(y)-dz)/.35);
+  if(!(seen[0]||seen[1]))steer=0;
+  me.yaw-=steer*2.1*(+$('tsens').value)*dt;
+  me.pitch+=(clamp(-(raw.pit-cal.pit)*1.5,-.8,.9)-me.pitch)*Math.min(1,dt*5)}
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16]];
+const FB=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+function drawCam(c){if(vid.videoWidth){const nh=Math.round(c.width*vid.videoHeight/vid.videoWidth);if(c.height!==nh)c.height=nh}
+  const x=c.getContext('2d'),w=c.width,h=c.height;x.save();x.translate(w,0);x.scale(-1,1);x.fillStyle='#0a1430';x.fillRect(0,0,w,h);
+  if(vid.readyState>=2)x.drawImage(vid,0,0,w,h);
+  if(lm){x.lineWidth=w/60;x.lineCap='round';x.strokeStyle='#8fe3ff';for(const[a,b]of BONES){x.beginPath();x.moveTo(lm[a].x*w,lm[a].y*h);x.lineTo(lm[b].x*w,lm[b].y*h);x.stroke()}
+    [15,16].forEach((k,i)=>{x.fillStyle=!seen[i]?'#7d8bab':me.hands[i].on&&state==='play'?'#ff6a3d':'#fff';x.beginPath();x.arc(lm[k].x*w,lm[k].y*h,w/45,0,7);x.fill()})
+    fin.forEach((f,i)=>{if(!f.lm)return;x.lineWidth=w/110;x.strokeStyle='#fff';for(const b of FB){x.beginPath();b.forEach(k=>x.lineTo(f.lm[k].x*w,f.lm[k].y*h));x.stroke()}})}
+  x.restore()}
+let calP=0,calRef=null;
+function calibrate(dt){
+  drawCam($('calCam'));if(!TR||calHold)return;
+  const ok=raw?.S&&lm&&seen[0]&&seen[1];
+  if(!ok){calP=0;calRef=null;$('calHead').textContent='Get your arms in view';$('calMsg').textContent='Sit or stand back until the camera sees your head, shoulders and both hands.'}
+  else{$('calHead').textContent='Rest your hands on the snow';$('calMsg').textContent='Look at the screen and hold both hands around belly height, palms down. That height becomes the ground. Your hands are about '+Math.round((raw.dist[0]+raw.dist[1])*50)+' cm from the screen.'+(filt.z<.5?' Move back a little for better tracking.':'');
+    const now=raw.h.flat();if(calRef&&Math.max(...now.map((v,i)=>i%3===2?0:Math.abs(v-calRef[i])))<.09)calP+=dt/1.8;else{calP=0;calRef=now}
+    if(calP>=1){cal={h:raw.h.map(a=>[...a]),yaw:raw.yaw,pit:raw.pit};calP=0;calRef=null;begin()}}
+  $('bar').firstElementChild.style.width=calP*100+'%'}
+
+/* ================= KEYBOARD MODE (same physics, pretend arms) ================= */
+const key={};let ph=0,jump=0;
+function applyKeys(dt){
+  const f=(key.KeyW||key.ArrowUp?1:0)-(key.KeyS||key.ArrowDown?1:0);jump=Math.max(0,jump-dt);ph+=dt*8.5;
+  for(let i=0;i<2;i++){const h=me.hands[i],x=i?.32:-.32,c=ph+i*Math.PI,down=Math.sin(c)>0,s=Math.cos(c);
+    if(jump>.18)h.want=[x,-.2,.6];
+    else if(jump>0)h.want=[x,-1.1,.1];
+    else if(key.KeyE)h.want=down?[x*.6,.05+s*.32,1.2]:[x*.6,.05+s*.32,.45];
+    else if(f)h.want=down?[x,-.5,.5+f*s*.34]:[x,-.2,.5+f*s*.34];
+    else h.want=[x,-.46,.62]}}
+function turnKeys(dt){const t=(key.KeyD||key.ArrowRight?1:0)-(key.KeyA||key.ArrowLeft?1:0);me.yaw-=t*2.2*dt}
+addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(state==='play'&&(e.code==='Space'||e.code.startsWith('Arrow')))e.preventDefault();
+  if(!key[e.code]){if(e.code==='Space'&&jump<=0)jump=.36;if(e.code==='Escape'){if(state==='play')pause();else if(state==='pause')resume()}
+    if(e.code==='KeyV'&&(state==='play'||state==='pause'))toggleMic();
+    if(e.code==='KeyC'&&mode==='cam'&&state==='play')recal()}key[e.code]=true});
+addEventListener('keyup',e=>key[e.code]=false);addEventListener('blur',()=>{for(const k in key)key[k]=false});
+addEventListener('mousemove',e=>{if(state==='play'&&document.pointerLockElement){me.yaw-=e.movementX*.0025;if(mode==='key')me.pitch=clamp(me.pitch-e.movementY*.0025,-1.3,1.3)}});
+const lock=()=>{if(mode==='key')try{$('gl').requestPointerLock()?.catch?.(()=>{})}catch{}};
+$('gl').addEventListener('click',()=>{if(state==='play'&&!document.pointerLockElement)lock()});
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&state==='play'&&mode==='key')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
+
+/* ================= ONLINE ROOMS =================
+   No game server: the host's browser runs the yetis, tags and clock, and everyone connects straight to it.
+   PeerJS's free public service is only used to introduce the browsers to each other. */
+const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',PRE='yetitag-v2-';
+const q3=v=>v.map(x=>Math.round(x*1000)/1000), ok3=v=>Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<300);
+const cleanName=n=>String(n||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,12)||'Yeti';
+const net={on:false,up:null,peer:null,code:'',conns:new Map(),roster:[],round:0,calls:new Map(),
+  send(m){if(!this.on)return;if(this.up){if(this.up.open)this.up.send(m)}else for(const c of this.conns.values())if(c.open)c.send(m)},
+  to(s,m){const c=this.conns.get(s);if(c?.open)c.send(m)}};
+const newCode=()=>Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random()*23)]).join('');
+function loadPeer(){return window.Peer?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement('script');e.src=PEERJS;e.onload=ok;e.onerror=()=>no(new Error('Online play couldn’t load. Check your internet connection and try again.'));document.head.append(e)})}
+const NETERR={'peer-unavailable':'No room with that code. Check it with your friend, and make sure they are still hosting.','network':'Couldn’t reach the matchmaking service. Check your connection and try again.','server-error':'The matchmaking service is having trouble. Try again in a minute.','browser-incompatible':'This browser can’t play online. Try Chrome, Edge or Firefox.'};
+async function netStart(kind){
+  await loadPeer();const name=cleanName($('nm').value),col=[1,3,5].map(i=>parseInt($('skin').value.slice(i,i+2),16)/255);
+  return new Promise((ok,no)=>{let done=false;const fail=e=>{if(done)return;done=true;clearTimeout(tm);netStop();no(new Error(e))},win=()=>{done=true;clearTimeout(tm);ok()};
+    const tm=setTimeout(()=>fail('Couldn’t connect in time. Some school and work networks block direct connections. Try another network.'),20000);
+    let tries=0;const start=()=>{
+      net.code=kind==='host'?newCode():$('code').value.trim().toUpperCase();
+      const P=net.peer=kind==='host'?new Peer(PRE+net.code):new Peer();
+      P.on('error',e=>{if(P!==net.peer)return;if(e.type==='unavailable-id'&&tries++<3){P.destroy();start()}else if(!done)fail(NETERR[e.type]||'Couldn’t connect. Try again.');else console.warn('online:',e.type)});
+      P.on('disconnected',()=>{if(P===net.peer&&!P.destroyed)setTimeout(()=>{if(P===net.peer&&!P.destroyed)try{P.reconnect()}catch{}},1500)});   // keeps the room joinable
+      P.on('call',c=>{c.answer();c.on('stream',s=>addVoice(c.peer,s));c.on('close',()=>dropVoice(c.peer))});
+      P.on('open',()=>{if(P!==net.peer||done)return;
+        if(kind==='host'){net.on=true;net.up=null;my=0;net.roster=[{s:0,n:name,c:col,id:P.id}];win()}
+        else{const c=P.connect(PRE+net.code,{reliable:true,serialization:'json'});net.up=c;
+          c.on('open',()=>c.send({t:'hi',n:name,c:col}));
+          c.on('data',m=>{if(m?.t==='you'&&!done){net.on=true;my=m.s;gm=m.gm;fillSlots();win()}else if(m?.t==='no')fail(m.why==='full'?'That room is full (8 players).':'Couldn’t join that room.');else if(net.on)fromHost(m)});
+          c.on('close',()=>{if(done&&net.up===c){toMenu();$('err').textContent='You left the room, or the host closed it.'}else fail('The host closed the room.')})}});
+      if(kind==='host')P.on('connection',c=>{c.on('data',m=>{try{fromClient(c,m)}catch(e){console.warn(e)}});c.on('close',()=>leave(c));c.on('error',()=>leave(c))})};
+    start()})}
+function netStop(){const P=net.peer;net.peer=net.up=null;net.on=false;net.conns.clear();net.calls.clear();net.roster=[];for(const k of[...voices.keys()])dropVoice(k);if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}my=0;it=Array(N).fill(false);fillSlots();applyRoster();try{P?.destroy()}catch{}showNet()}
+function sendRoster(){net.send({t:'who',l:net.roster});applyRoster()}
+function applyRoster(){const on=new Map(net.roster.map(p=>[p.s,p]));
+  for(const b of bots){const p=on.get(b.id);if(p){if(!b.remote){b.remote=true;b.off=false;b.stun=0;b.hands=null;b.p=[0,1,14];b.tp=null}b.name=cleanName(p.n);b.col=p.c}
+    else if(b.remote)Object.assign(b,newBot(b.id))}
+  if(!net.up)setBots();callAll();showNet()}
+function leave(c){if(c.slot===undefined||net.conns.get(c.slot)!==c)return;const s=c.slot,n=nameOf(s);net.conns.delete(s);net.roster=net.roster.filter(p=>p.s!==s);it[s]=false;
+  dropVoice(c.peer);sendRoster();toast(n+' left')}
+const outHands=()=>me.hands.map((h,i)=>{const b=handAxes(h,i);return[q3(hp(h)),q3(b.F),q3(b.A),h.curl.map(c=>Math.round(c*50)/50)]});
+function inBody(b,p,y,h){if(!ok3(p)||!Number.isFinite(y))return;b.tp=p;b.ty=y;
+  if(Array.isArray(h)&&h.length===2&&h.every(q=>ok3(q[0])&&ok3(q[1])&&ok3(q[2])&&Array.isArray(q[3])&&q[3].length===5&&q[3].every(Number.isFinite))){
+    const H=h.map(q=>({tp:q[0],F:norm(q[1]),A:norm(q[2]),curl:q[3].map(c=>clamp(c,0,1))}));b.hands=H.map((q,i)=>({...q,p:b.hands?b.hands[i].p:q.tp}))}else b.hands=null}
+function fromClient(c,m){                                             // host side
+  if(!m||typeof m!=='object')return;
+  if(m.t==='hi'&&c.slot===undefined){let s=-1;for(let i=1;i<N;i++)if(!net.conns.has(i)){s=i;break}
+    if(s<0){c.send({t:'no',why:'full'});setTimeout(()=>c.close(),500);return}
+    c.slot=s;net.conns.set(s,c);it[s]=false;const n=cleanName(m.n);net.roster.push({s,n,c:Array.isArray(m.c)&&m.c.length===3?m.c.map(x=>clamp(+x||0,0,1)):[.7,.8,1],id:c.peer});
+    c.send({t:'you',s,gm});sendRoster();toast(n+' joined');return}
+  const s=c.slot;if(s===undefined)return;
+  if(m.t==='s'){inBody(ent[s],m.p,m.y,m.h)}}
+function fromHost(m){                                                 // everyone else
+  if(m.t==='w'){it=Array.from({length:N},(_,i)=>!!(m.i>>i&1));left=m.l;gm=m.g;if(m.r!==net.round){if(net.round)newRoundText(m.w);net.round=m.r}
+    const seen=new Set();for(const[s,p,y,f,h]of m.e){const b=ent[s];seen.add(s);if(!b)continue;b.off=false;inBody(b,p,y,h);b.stun=f&1?.3:0;b.fly=!!(f&2)}for(const b of bots)if(!seen.has(b.id))b.off=true;}
+  else if(m.t==='who'){net.roster=m.l;applyRoster()}else if(m.t==='tag')tagged(m.f,m.o);}
+let netT=0;
+function netTick(dt){
+  for(const b of bots)if(b.remote||net.up){                           // glide friends toward their newest position
+    if(b.tp){const k=1-Math.exp(-dt*15);b.p=len(sub(b.tp,b.p))>4?[...b.tp]:mix(b.p,b.tp,k);let d=(b.ty||0)-b.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));b.yaw+=d*k}
+    if(b.hands)for(const h of b.hands)h.p=len(sub(h.tp,h.p))>4?[...h.tp]:mix(h.p,h.tp,1-Math.exp(-dt*22));
+    b.air=b.fly?b.air+dt:0;if(!net.up||b.stun>0)b.stun-=dt}
+  if((netT+=dt)<.05)return;netT=0;
+  if(net.up)net.send({t:'s',p:q3(me.p),y:+me.yaw.toFixed(3),h:outHands()});
+  else if(net.conns.size){const e=[[0,q3(me.p),+me.yaw.toFixed(3),0,outHands()]];
+    for(const b of bots)if(!b.off)e.push([b.id,q3(b.p),+b.yaw.toFixed(3),(b.stun>0?1:0)|(b.air>.05?2:0),b.hands?b.hands.map(h=>[q3(h.p),q3(h.F),q3(h.A),h.curl]):0]);
+    const m={t:'w',i:it.reduce((a,x,i)=>a|(x?1<<i:0),0),l:+left.toFixed(2),g:gm,r:net.round,w:net.last||'',e};
+    for(const c of net.conns.values())if(c.open&&!(c.dataChannel?.bufferedAmount>150000))c.send(m)}}
+const newRoundText=w=>{toast(w||'New round!');tagsOnMe=0;caughtAt=null};
+function nextRound(){const s=[...Array(N).keys()].filter(i=>here(i)&&!it[i]).map(i=>i===my?net.roster[0]?.n||'Host':ent[i].name);   // rooms roll straight into the next round
+  net.last=gm==='inf'?(s.length?s.length>2?s.length+' survivors!':s.join(' and ')+' survived!':'Everyone got infected!'):'New round!';net.round++;left=CFG.round;pickIt();newRoundText(net.last)}
+function showNet(){$('net').classList.toggle('hide',!net.on);if(net.on){$('rc').textContent=net.code;$('rn').textContent=net.roster.length+(net.roster.length===1?' player':' players')}
+  $('mic').textContent=mic&&micOn?'Mic is on (V)':'Turn mic on (V)';$('mic').classList.toggle('on',!!mic&&micOn);
+  const W=$('who');W.textContent='';if(net.on)for(const p of net.roster){if(p.s===my)continue;const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('button');a.textContent=cleanName(p.n);b.textContent=muted.has(p.id)?'Unmute':'Mute';b.onclick=()=>{muted.has(p.id)?muted.delete(p.id):muted.add(p.id);showNet()};d.append(a,b);W.append(d)}}
+
+/* ================= VOICE CHAT ================= */
+let mic=null,micOn=false;const voices=new Map(),muted=new Set();
+async function toggleMic(){
+  if(!net.on){toast('Voice chat needs a room');return}
+  if(!mic){try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});micOn=true;if(!net.on){mic.getTracks().forEach(t=>t.stop());mic=null;return}callAll()}catch{toast('Your microphone is blocked')}}
+  else{micOn=!micOn;mic.getAudioTracks().forEach(t=>t.enabled=micOn)}
+  showNet()}
+function callAll(){if(!mic||!net.peer)return;for(const[id]of net.calls)if(!net.roster.some(p=>p.id===id))net.calls.delete(id);
+  for(const p of net.roster)if(p.s!==my&&!net.calls.has(p.id)){const c=net.peer.call(p.id,mic);if(c){net.calls.set(p.id,c);c.on('close',()=>net.calls.delete(p.id));c.on('error',()=>net.calls.delete(p.id))}}}
+function addVoice(id,stream){dropVoice(id);if(!ac)return;const el=new Audio();el.srcObject=stream;el.muted=true;el.play().catch(()=>{});       // Chrome needs the muted element to start the stream
+  const src=ac.createMediaStreamSource(stream),gain=ac.createGain(),pan=ac.createStereoPanner(),an=ac.createAnalyser();an.fftSize=256;gain.gain.value=0;src.connect(an);src.connect(gain).connect(pan).connect(ac.destination);voices.set(id,{el,src,gain,pan,an,talk:0,buf:new Uint8Array(256)})}
+function dropVoice(id){const v=voices.get(id);if(v){v.src.disconnect();v.gain.disconnect();v.pan.disconnect();v.el.srcObject=null;voices.delete(id)}}
+function hearVoices(){                                                // louder up close, from the right direction, silent in other maps
+  for(const[id,v]of voices){const p=net.roster.find(q=>q.id===id),b=p&&ent[p.s];let g=0,x=0;
+    if(b&&!muted.has(id)&&areaOf(b.p)===areaOf(me.p)){const d=sub(b.p,me.p),l=len(d);g=clamp(1.25-l/26,.12,1.1);x=l>.3?clamp(dot(d,right(me.yaw))/l,-1,1)*.7:0}
+    v.gain.gain.setTargetAtTime(g,ac.currentTime,.08);v.pan.pan.setTargetAtTime(x,ac.currentTime,.08);
+    v.an.getByteTimeDomainData(v.buf);let m=0;for(const s of v.buf)m=Math.max(m,Math.abs(s-128));v.talk=m>9?1:v.talk*.9;if(b)b.talk=v.talk>.3&&g>0}}
+$('mic').onclick=()=>{toggleMic();$('mic').blur()};
+
+/* ================= SOUND ================= */
+let ac;const wake=()=>{try{ac=ac||new AudioContext();ac.resume()}catch{}};
+function blip(f0,f1,t,v,type='sine'){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f0,n);o.frequency.exponentialRampToValueAtTime(f1,n+t);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g).connect(ac.destination);o.start();o.stop(n+t)}
+let lastTh=0;const thump=v=>{const n=performance.now();if(n-lastTh>70){lastTh=n;blip(150,50,.12,Math.min(.4,v*.4))}},sting=f=>{blip(f,f*1.5,.18,.2,'triangle');setTimeout(()=>blip(f*1.5,f*2,.25,.2,'triangle'),110)};
+
+/* ================= RENDERER ================= */
+const cv=$('gl'),gl=cv.getContext('webgl2',{antialias:true});
+if(!gl)$('err').textContent='This browser can’t draw 3D graphics. Try a recent Chrome, Edge or Firefox.';
+function prog(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);gl.attachShader(p,o)}
+  ['a','n','c'].forEach((k,i)=>gl.bindAttribLocation(p,i,k));gl.bindAttribLocation(p,3,'M');gl.bindAttribLocation(p,7,'T');gl.linkProgram(p);const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const k=gl.getActiveUniform(p,i).name;u[k]=gl.getUniformLocation(p,k)}return{p,u}}
+const SUN=norm([-.55,.62,.35]);
+const P=prog(`in vec3 a,n,c;in mat4 M;in vec4 T;uniform mat4 V,S;out vec3 w,q,k;out vec4 s;out float G;void main(){vec4 p=M*vec4(a,1);w=p.xyz;mat3 m=mat3(M);q=cross(m[1],m[2])*n.x+cross(m[2],m[0])*n.y+cross(m[0],m[1])*n.z;k=c*T.rgb;G=T.a;s=S*p;gl_Position=V*p;}`,
+`in vec3 w,q,k;in vec4 s;in float G;uniform vec3 E,L,fog,lo,hi,sun;uniform vec4 O;uniform highp sampler2DShadow H;out vec4 o;
+float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+void main(){vec3 n=normalize(q),v=E-w;float d=length(v);v/=d;vec3 z=s.xyz/s.w*.5+.5;float sh=0.;
+for(int i=0;i<4;i++)sh+=texture(H,vec3(z.xy+(vec2(i&1,i>>1)-.5)/1400.,z.z-.0016));sh*=.25;if(z.x<0.||z.x>1.||z.y<0.||z.y>1.)sh=1.;
+float l=max(dot(n,L),0.)*sh;vec3 b=k*(n.y>.8?.93+.1*ns(w.xz*1.4)+.05*ns(w.xz*9.):.86+.22*ns(vec2(w.x+w.z,w.y*.35)*2.6));
+vec3 c=b*(mix(lo,hi,n.y*.5+.5)+sun*l);float gl=step(1.2,max(k.r,max(k.g,k.b)));c=mix(c,k*(.52+.12*n.y),gl);
+c+=pow(1.-max(dot(n,v),0.),3.)*hi*.32*(1.-gl)+k*G;
+c=mix(c,fog,1.-exp(-d*O.x));o=vec4(c,1);}`);
+const D=prog(`in vec3 a;in mat4 M;uniform mat4 S;void main(){gl_Position=S*M*vec4(a,1);}`,`out vec4 o;void main(){o=vec4(1);}`);
+const Q=prog(`out vec2 u;void main(){u=vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1);gl_Position=vec4(u,.99999,1);}`,
+`in vec2 u;uniform vec3 X,Y,Z,hz,tp;uniform vec2 F;uniform float t;uniform vec4 O;out vec4 o;float h(vec3 p){return fract(sin(dot(p,vec3(41.3,289.1,97.7)))*43758.5);}
+void main(){vec3 d=normalize(X*u.x*F.x+Y*u.y*F.y+Z);float y=max(d.y,0.);vec3 c=mix(hz,tp,pow(y,.45));
+c+=vec3(.95,.45,.25)*pow(max(dot(normalize(d*vec3(1,.6,1)),normalize(vec3(-.84,.12,.53))),0.),7.)*.7*(1.-y)*(.25+.75*O.y);
+float a=atan(d.x,d.z),b=.42+.07*sin(a*3.+t*.1)+.04*sin(a*7.-t*.17);float g=smoothstep(b-.02,b,y)*exp(-(y-b)*7.)*(.55+.45*sin(a*38.+sin(a*9.+t*.3)*3.));
+c+=g*mix(vec3(.1,.75,.5),vec3(.4,.25,.8),clamp((y-b)*4.,0.,1.))*.5*O.y;
+vec3 q=floor(d*170.);c+=step(.9975,h(q))*smoothstep(.15,.5,y)*.7*O.z;o=vec4(c,1);}`);
+const F=prog(`uniform mat4 V;uniform vec3 E;uniform float t,R;void main(){float i=float(gl_VertexID);vec3 s=fract(sin(vec3(i*12.98,i*78.23,i*37.71))*43758.5)*24.;s+=vec3(sin(t*.5+i),-t*(1.+fract(i*.37)),cos(t*.4+i));
+vec3 p=mod(s-E,24.)-12.+E;gl_Position=V*vec4(p,1);gl_PointSize=clamp(R*.03/gl_Position.w,1.,7.);}`,`uniform vec4 col;out vec4 o;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;o=vec4(col.rgb,col.a*(1.-d*1.6));}`);
+function mesh(arr,st){const v=gl.createVertexArray();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);
+  for(let i=0;i<st/3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,st*4,i*12)}return{v,n:arr.length/st}}
+const MS={};for(const k in G){const m=MS[k]=mesh(G[k].flat(),6);m.b=gl.createBuffer();m.d=new Float32Array(20*2048);m.c=0;gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.d.byteLength,gl.DYNAMIC_DRAW);
+  for(let i=0;i<5;i++){gl.enableVertexAttribArray(3+i);gl.vertexAttribPointer(3+i,4,gl.FLOAT,false,80,i*16);gl.vertexAttribDivisor(3+i,1)}}
+const WORLD=mesh(stat,9);
+const SM=2048,stex=gl.createTexture(),sfb=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,stex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SM,SM);
+for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+gl.bindFramebuffer(gl.FRAMEBUFFER,sfb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,stex,0);gl.drawBuffers([gl.NONE]);
+const LVS=AREAS.map(a=>mm(ortho(36,1,120),look(add([a.x,0,a.z],mul(SUN,58)),mul(SUN,-1),[0,1,0])));
+/* every moving thing of one shape is drawn in a single call */
+const put=(g,m,c,e=0)=>{const q=MS[g];if(q.c>=2048)return;const o=q.c++*20;q.d.set(m,o);q.d[o+16]=c[0];q.d[o+17]=c[1];q.d[o+18]=c[2];q.d[o+19]=e};
+let env=null,resK=1,slowT=0,lastV=null;
+function mixEnv(p,k){const e=AREAS[areaOf(p)].env;if(!env)env=structuredClone(e);for(const n in e)env[n]=env[n].map((x,i)=>x+(e[n][i]-x)*k)}
+function autoRes(dt){if(dt>.09)return;slowT+=((dt>.0205?1:-.35)-slowT)*dt;if(slowT>.45&&resK>.5){resK*=.85;slowT=0}else if(slowT<-.33&&resK<1){resK=Math.min(1,resK*1.04);slowT=-.1}}
+const SCARF=[[.9,.25,.3],[.95,.75,.2],[.2,.55,.9],[.95,.5,.2],[.55,.3,.8],[.2,.7,.6],[.95,.45,.7],[.9,.9,.95]];
+function yeti(b,id,t){
+  const hot=it[id],c=hot?[1,.38,.2]:b.col,e=hot?.35+.12*Math.sin(t*8):0,f=fwd(b.yaw),r=right(b.yaw);
+  const by=b.remote?b.p[1]-.2:b.p[1],bp=[b.p[0],by,b.p[2]];const at=(x,y,z)=>[b.p[0]+r[0]*x+f[0]*z,by+y,b.p[2]+r[2]*x+f[2]*z],sw=b.air>.05?Math.min(1,b.air*4):0;
+  put('sph',trs(at(0,.05,0),b.yaw,[.42,.47,.36]),c,e);put('sph',trs(at(0,.5,.1),b.yaw,[.33,.3,.3]),c,e);
+  put('sph',trs(at(0,.47,.33),b.yaw,[.23,.17,.1]),[.93,.9,.95],e*.3);
+  const sc=SCARF[id%8],w=Math.sin(t*5+id)*.05*(1+sw*2);                    // each slot has its own scarf, so you can tell yetis apart
+  put('cyl',trs(at(0,.29,.06),b.yaw,[.31,.13,.29]),sc,e*.4);put('box',trs(at(.15,.1,.36),b.yaw,[.13,.36,.05]),sc,e*.4);put('box',limb(at(.1,.28,-.2),at(.2+w,.16-sw*.05,-.62-sw*.1),.14),sc,e*.4);
+  put('sph',trs(at(0,-.03,.22),b.yaw,[.27,.31,.2]),mul(c,1.15),e);put('sph',trs(at(0,-.12,-.36),b.yaw,[.13,.12,.15]),mul(c,1.15),e);
+  put('sph',trs(at(0,.45,.45),b.yaw,[.07,.045,.045]),[.2,.24,.4]);put('box',trs(at(0,.67,.36),b.yaw,[.36,.075,.1]),mul(c,.7),e);
+  for(const s of[-1,1]){put('cone',limb(at(s*.07,.37,.41),at(s*.075,.45,.46),.022),[1,.98,.9]);put('sph',trs(at(s*.1,.55,.4),b.yaw,[.055,.07,.04]),[.06,.07,.14]);
+    put('cone',limb(at(s*.2,.68,.08),at(s*.36,.95,.02),.075),[.97,.9,.75]);
+    const H=b.hands&&b.hands[s<0?0:1],hand=H?H.p:at(s*(.55-.1*sw),-.3+sw*.45+(sw?Math.sin(b.air*9+s)*.15:0),.25+sw*.3);
+    const sh=at(s*.33,.25,.05),el=elbow(sh,hand,at(s*1,-.1,-.5).map((v,k)=>v-bp[k]),H?.46:.38),dk=mul(c,.75);
+    put('cyl',limb(sh,el,.12),c,e);put('sph',trs(el,b.yaw,[.125,.125,.125]),c,e);put('cyl',limb(el,hand,.1),c,e);
+    const F=H?H.F:norm(sub(at(-s*.15,-.12,1),bp)),A=norm(flat(H?H.A:mul(r,-s),F));if(len(sub(b.p,me.p))>9)put('sph',trs(hand,b.yaw,[.16,.11,.18]),dk,e);else drawHand(hand,{F,A,N:mul(cross(A,F),s)},H?H.curl:sw?[.4,.45,.45,.45,.45]:[.2,.1,.1,.1,.1],dk,e,1.5)}
+  if(b.stun>0)for(let i=0;i<4;i++){const a=t*6+i*1.571;put('sph',trs(at(Math.cos(a)*.35,1,Math.sin(a)*.35),0,[.05,.05,.05]),[1,.85,.35],.7)}}
+/* one hand: palm plus five fingers with three joints each */
+const seg=(a,b,r,c,e)=>{const m=limb(a,b,r);for(let i=4;i<7;i++)m[i]*=.78;put('sph',m,c,e)};
+function drawHand(p,b,curl,c,e,z=1){const{F,A,N}=b,at=(o,f,a,n)=>add(o,add(add(mul(F,f*z),mul(A,a*z)),mul(N,n*z)));
+  put('sph',axes(p,A,N,F,[.085*z,.042*z,.1*z]),c,e);
+  for(let i=0;i<4;i++){let q=at(p,.07-(i===3?.015:0),.062-i*.042,0),th=0;const k=curl[i+1],L=[.9,1,.93,.75][i];
+    [[.062,1.45],[.046,1.65],[.034,1]].forEach(([l,g],j)=>{th+=k*g;const n=at(q,Math.cos(th)*l*L,(1.5-i)*.006*(1-k),Math.sin(th)*l*L);seg(q,n,(.023-j*.002)*z,c,e);q=n})}
+  let q=at(p,-.03,.065,.01);const k=curl[0];[.055,.045].forEach((l,j)=>{const g=k*(j?1:.6),d=norm([.7,.72-1.3*g,.22+.75*g]),n=at(q,d[0]*l,d[1]*l,d[2]*l);seg(q,n,.025*z,c,e);q=n})}
+/* bend the arm at the elbow so it reaches from shoulder to wrist */
+function elbow(sh,wr,pole,L){const d=sub(wr,sh),l=len(d),u=mul(d,1/(l||1)),h=Math.sqrt(Math.max(.0036,L*L-l*l/4));let o=flat(pole,u);if(len(o)<.02)o=flat([0,-1,0],u);return add(add(sh,mul(d,.5)),mul(norm(o),h))}
+function arms(){const hot=it[my]&&state==='play',c=hot?[1,.45,.25]:skin,dk=mul(c,.82),e=hot?.15:0;
+  me.hands.forEach((h,i)=>{const p=hp(h),s=i?1:-1,b=handAxes(h,i),sh=add(me.p,toWorld([s*.36,-.2,.02])),wr=sub(p,mul(b.F,.09));
+    const el=elbow(sh,wr,toWorld(h.pole&&mode==='cam'?h.pole:[s*.9,-.45,-.1]),.5),fore=norm(sub(wr,el));
+    put('sph',trs(sh,me.yaw,[.1,.1,.1]),c,e);put('cyl',limb(sh,el,.075),c,e);put('sph',trs(el,me.yaw,[.085,.085,.085]),dk,e);
+    put('cyl',limb(el,wr,.058),c,e);put('sph',trs(sub(wr,mul(fore,.01)),me.yaw,[.062,.062,.062]),c,e);
+    drawHand(p,b,h.curl,dk,e)})}
+function draw(t,eye,f,up){
+  const LV=LVS[areaOf(eye)],dpr=Math.min(devicePixelRatio||1,1.5)*resK,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,sfb);gl.viewport(0,0,SM,SM);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(D.p);gl.uniformMatrix4fv(D.u.S,false,LV);
+  for(const k in MS){const m=MS[k];if(m.c){gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferSubData(gl.ARRAY_BUFFER,0,m.d,0,m.c*20)}}
+  const all=()=>{for(let i=0;i<4;i++)gl.vertexAttrib4f(3+i,i===0?1:0,i===1?1:0,i===2?1:0,i===3?1:0);gl.vertexAttrib4f(7,1,1,1,0);gl.bindVertexArray(WORLD.v);gl.drawArrays(gl.TRIANGLES,0,WORLD.n);
+    gl.vertexAttrib3f(2,1,1,1);for(const k in MS){const m=MS[k];if(m.c){gl.bindVertexArray(m.v);gl.drawArraysInstanced(gl.TRIANGLES,0,m.n,m.c)}}};
+  all();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
+  const asp=W/H,fov=asp>1?1.45:1.7,V=mm(persp(fov,asp,.06,160),look(eye,f,up)),z=norm(f),x=norm(cross(z,up)),y=cross(x,z),k=Math.tan(fov/2);
+  gl.bindTexture(gl.TEXTURE_2D,stex);gl.useProgram(P.p);gl.uniformMatrix4fv(P.u.V,false,V);gl.uniformMatrix4fv(P.u.S,false,LV);gl.uniform3fv(P.u.E,eye);gl.uniform3fv(P.u.L,SUN);gl.uniform1i(P.u.H,0);for(const k of['fog','lo','hi','sun'])gl.uniform3fv(P.u[k],env[k]);gl.uniform4fv(P.u.O,env.o);all();lastV=V;
+  gl.depthFunc(gl.LEQUAL);gl.useProgram(Q.p);gl.uniform3fv(Q.u.X,x);gl.uniform3fv(Q.u.Y,y);gl.uniform3fv(Q.u.Z,z);gl.uniform2f(Q.u.F,k*asp,k);gl.uniform1f(Q.u.t,t);gl.uniform3fv(Q.u.hz,env.hz);gl.uniform3fv(Q.u.tp,env.top);gl.uniform4fv(Q.u.O,env.o);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.useProgram(F.p);gl.uniformMatrix4fv(F.u.V,false,V);gl.uniform3fv(F.u.E,eye);gl.uniform1f(F.u.t,t);gl.uniform1f(F.u.R,H);gl.uniform4f(F.u.col,...env.bits,env.o[3]);gl.drawArrays(gl.POINTS,0,700);gl.depthMask(true)}
+
+/* ================= HUD ================= */
+let toastT=0,flash=0,left=0,itTime=0,tagsOnMe=0,myTags=0;
+const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;toastT=1.4};
+const mapBgs=AREAS.map(a=>{const m=document.createElement('canvas');m.width=m.height=300;const x=m.getContext('2d'),k=150/(CFG.arena+1);x.translate(150,150);x.scale(k,k);
+  for(const s of a.sol){if(s.c&&s.h[0]>23)continue;x.fillStyle=s.pass?'#6f5a5c':'#5d7bab';x.beginPath();if(s.t)x.arc(s.x-a.x,s.z-a.z,s.r,0,7);else{x.save();x.translate(s.c[0]-a.x,s.c[2]-a.z);x.rotate(-Math.atan2(s.sn,s.cs));x.rect(-s.h[0],-s.h[2],s.h[0]*2,s.h[2]*2);x.restore()}x.fill()}return m});
+const pool=[];
+function labels(){let n=0;const W=innerWidth,H=innerHeight,put=(p,text,cls)=>{const v=lastV,w=v[3]*p[0]+v[7]*p[1]+v[11]*p[2]+v[15];if(w<.5)return;const x=(v[0]*p[0]+v[4]*p[1]+v[8]*p[2]+v[12])/w,y=(v[1]*p[0]+v[5]*p[1]+v[9]*p[2]+v[13])/w;if(Math.abs(x)>1.1||Math.abs(y)>1.1)return;
+    const e=pool[n]||(pool[n]=$('labels').appendChild(document.createElement('div')));n++;e.className=cls;if(e.textContent!==text)e.textContent=text;e.style.display='';e.style.transform=`translate(${((x+1)/2*W).toFixed(1)}px,${((1-y)/2*H).toFixed(1)}px) translate(-50%,-100%)`};
+  if(lastV){const a=areaOf(me.p);for(const g of GATES)if(g.from===a&&len(sub(g.p,me.p))<34)put(g.p,'To '+g.name,'gate');
+    for(const b of bots)if(b.remote&&!b.off&&areaOf(b.p)===a)put(add(b.p,[0,.95,0]),b.talk?'((( '+b.name+' )))':b.name,b.talk?'talk':'')}
+  for(;n<pool.length;n++)pool[n].style.display='none'}
+let lastArea=0;
+function hud(dt){
+  const s=Math.ceil(left);$('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  const ar=areaOf(me.p);if(ar!==lastArea){lastArea=ar;toast(AREAS[ar].name)}labels();if(voices.size)hearVoices();
+  const hot=it[my],R=$('role');R.className='big'+(hot?' it':'');const live=[...Array(N).keys()].filter(here),free=live.filter(i=>!it[i]).length,hunters=live.length-free;
+  let nd=1e9,nn='';for(const i of live)if(i!==my&&it[i]!==hot&&areaOf(posOf(i))===ar){const d=len(sub(posOf(i),me.p));if(d<nd){nd=d;nn=nameOf(i)}}const D=nn?Math.round(nd)+' m away':'in another map';
+  R.textContent=live.length<2?'Waiting for players. Share your room code.':!hunters?'Get ready':gm==='tag'?(hot?'You’re it. Tag someone!':(nn||'It')+' is '+(nn?'it, ':'')+D):hot?`You’re infected. ${free} left, ${nn?'nearest ':''}${D}`:`${free} survivors, infected ${D}`;
+  if(toastT>0&&(toastT-=dt)<=0)$('toast').style.opacity=0;flash=Math.max(0,flash-dt*1.4);$('flash').style.opacity=flash*.8;
+  const T=$('turn');T.style.opacity=mode==='cam'?Math.abs(steer):0;T.textContent=steer<0?'‹':'›';T.style.left=steer<0?'24px':'auto';T.style.right=steer<0?'auto':'24px';
+  const c=$('map').getContext('2d'),k=150/(CFG.arena+1);c.clearRect(0,0,300,300);c.save();c.beginPath();c.arc(150,150,148,0,7);c.clip();c.fillStyle='rgba(14,25,52,.85)';c.fillRect(0,0,300,300);
+  c.translate(150,150);c.rotate(me.yaw);c.scale(1.5,1.5);const X=AREAS[ar].x,Z=AREAS[ar].z;c.translate(-(me.p[0]-X)*k,-(me.p[2]-Z)*k);c.drawImage(mapBgs[ar],-150,-150);
+  bots.forEach(b=>{if(b.off||areaOf(b.p)!==ar)return;c.fillStyle=it[b.id]?'#ff6a3d':b.remote?'#7dffb0':'#fff';c.beginPath();c.arc((b.p[0]-X)*k,(b.p[2]-Z)*k,it[b.id]?7:5,0,7);c.fill()});c.restore();
+  c.fillStyle=hot?'#ff6a3d':'#8fe3ff';c.beginPath();c.moveTo(150,136);c.lineTo(160,161);c.lineTo(150,155);c.lineTo(140,161);c.fill();
+  if(mode==='cam'){drawCam($('cam'));if(raw){const q=$('cm').children;[0,1].forEach(i=>{const d=raw.dist[i];q[i*3+1].firstElementChild.style.width=d===null||!seen[i]?0:clamp((d-.15)/1.1,.03,1)*100+'%';q[i*3+2].textContent=d===null||!seen[i]?'hidden':Math.round(d*100)+' cm'})}lostT=seen[0]&&seen[1]?0:lostT+dt;$('camMsg').textContent=lostT>.6?(seen[0]||seen[1]?'One hand is out of view':'Can’t see your arms'):!TR?.hands?'Arms only, fingers didn’t load':fps<12&&fps>0?'Slow tracking. Close other tabs':fin[0].age<1&&fin[1].age<1?'Tracking arms and fingers':'Tracking arms, show your hands'}}
+
+/* ================= GAME FLOW ================= */
+let state='menu',mode='key',acc=0,last=0,rid=0,after=null;
+function show(id){for(const k of['menu','cal','pause'])$(k).classList.toggle('hide',k!==id);$('hud').classList.toggle('hide',state!=='play'&&state!=='pause')}
+function begin(){if(after==='resume'){after=null;state='play';show();return}
+  botSpeed=+$('diff').value;if(!net.up)gm=$('gm').value;const hx=$('skin').value;skin=[1,3,5].map(i=>parseInt(hx.slice(i,i+2),16)/255);left=CFG.round;itTime=tagsOnMe=myTags=0;myStun=0;lastArea=0;spawn();if(net.on){applyRoster();if(!net.up){net.round=1;pickIt()}}newRound();state='play';show();showNet();$('camBox').classList.toggle('hide',mode!=='cam');lock();toast(net.on?(net.up?'You’re in!':'Room '+net.code):it.includes(true)?'Get away from '+nameOf(it.indexOf(true))+'!':'Explore!')}
+function newRound(){acc=0;flash=0}
+function pause(){state='pause';$('pHead').textContent='Paused';$('pMsg').textContent=net.on?'Room '+net.code+'. The game keeps going while this is open.':mode==='cam'?'If your hands feel off, keep playing and press C to reset the floor height.':'';$('pGo').textContent='Keep playing';$('pMenu').textContent=net.on?'Leave room':'Menu';after=null;showNet();show('pause');document.exitPointerLock?.()}
+function resume(){if(after==='again'){after=null;begin();return}state='play';show();lock()}
+function over(){if(net.on){if(!net.up)nextRound();return}state='over';$('pMenu').textContent='Menu';after='again';$('hud').classList.add('hide');const clean=tagsOnMe===0,all=[...Array(N).keys()].every(i=>!here(i)||it[i]);$('pHead').textContent=clean?'You survived!':all?'Everyone’s infected':'Time’s up';
+  $('pMsg').textContent=(gm==='inf'?(clean?'Nobody caught you all round. ':`You lasted ${Math.round(caughtAt)} seconds before you were infected. `):`You were it for ${Math.round(itTime)} of ${CFG.round} seconds. `)+`You tagged ${myTags} ${myTags===1?'yeti':'yetis'} and got caught ${tagsOnMe} ${tagsOnMe===1?'time':'times'}.`;$('pGo').textContent='Play again';show('pause');document.exitPointerLock?.()}
+function toMenu(){state='menu';after=null;rid++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}lm=raw=null;seen=[0,0];cal=null;lastRes=0;fps=0;fin.forEach(f=>{f.t=-1e9;f.lm=null;f.curl=null});if(net.peer)netStop();newFilt();show('menu')}
+function recal(){after='resume';state='cal';calP=0;show('cal')}
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
+for(const k of['nm','gm','nb','diff','tq','skin','reach','tsens']){const v=store('yt_'+k);if(v)$(k).value=v;if(!$(k).value&&$(k).tagName==='SELECT')$(k).selectedIndex=0;$(k).addEventListener('change',()=>store('yt_'+k,$(k).value))}
+const pmShow=()=>{document.querySelectorAll('.join').forEach(e=>e.classList.toggle('hide',$('pm').value!=='join'));$('roomTip').classList.toggle('hide',$('pm').value==='solo')};$('pm').onchange=pmShow;
+{const c=new URLSearchParams(location.search).get('room');if(c){$('pm').value='join';$('code').value=c.slice(0,5).toUpperCase()}pmShow()}
+let starting=false;
+async function go(m){if(starting)return;wake();mode=m;$('err').textContent='';const pm=$('pm').value,id=++rid;
+  if(pm==='join'&&$('code').value.trim().length!==5){$('err').textContent='Type the 5-letter room code from your friend.';$('code').focus();return}
+  starting=true;const b=$(m==='cam'?'goCam':'goKey'),txt=b.textContent;
+  try{
+    if(m==='cam'){state='cal';after=null;calP=0;$('calHead').textContent='Starting camera…';$('calMsg').textContent='Allow the camera if your browser asks.';show('cal');await startCam();if(id!==rid)return;}
+    if(pm!=='solo'){b.textContent='Connecting…';if(m==='cam'){calHold=true;$('calHead').textContent='Connecting to the room…';$('calMsg').textContent=''}await netStart(pm);calHold=false;if(id!==rid){netStop();return}}
+    if(m==='key')begin()
+  }catch(e){if(id===rid){toMenu();$('err').textContent=e.message}}finally{starting=false;calHold=false;b.textContent=txt;if(id!==rid&&state==='menu')toMenu()}}
+let calHold=false;
+$('goKey').onclick=()=>go('key');$('goCam').onclick=()=>go('cam');
+$('calBack').onclick=toMenu;$('pMenu').onclick=toMenu;$('pGo').onclick=resume;
+function sim(dt){
+  if(mode==='cam'){applyCam(dt);applyFingers(dt)}else applyKeys(dt);turnKeys(dt);
+  stepMe(dt);myStun-=dt;if(it[my])itTime+=dt;
+  if(net.on)netTick(dt);
+  if(net.up)return;                                                   // the host decides the rest
+  for(const b of bots)if(!b.off&&!b.remote)stepBot(b,b.id,dt);
+  const live=[...Array(N).keys()].filter(here),hunters=live.filter(i=>it[i]).length;
+  if(live.length<2){left=CFG.round;return}if(!hunters)pickIt();
+  stepTags(dt);left-=dt;if(hunters===live.length&&left>0&&cool<=0)left=Math.min(left,.6)}
+const STEP=1/90;
+function render(t,dt=0){for(const k in MS)MS[k].c=0;for(const b of bots)if(!b.off)yeti(b,b.id,t);mixEnv(state==='menu'?[0,0,0]:me.p,dt?1-Math.exp(-dt*3.5):1);
+  if(state==='menu'||(state==='cal'&&after!=='resume')){const a=t*.06;draw(t,[Math.sin(a)*17,6,Math.cos(a)*17],[-Math.sin(a),-.22,-Math.cos(a)],[0,1,0])}
+  else{arms();const c=Math.cos(me.pitch),f=fwd(me.yaw);draw(t,add(me.p,[0,.08,0]),[f[0]*c,Math.sin(me.pitch-.12),f[2]*c],[0,1,0])}}
+function frame(ms){requestAnimationFrame(frame);const dt=Math.min(.1,(ms-last)/1000||0);last=ms;
+  if(mode==='cam'&&stream&&(state!=='menu'))track(performance.now());
+  if(state==='cal')calibrate(dt);
+  autoRes(dt);const live=state==='play'||(net.on&&(state==='pause'||(state==='cal'&&after==='resume')));
+  if(live){acc+=dt;while(acc>=STEP&&(state==='play'||net.on)){sim(STEP);acc-=STEP;if(left<=0&&!net.up)over()}if(state==='play'||state==='pause')hud(dt)}
+  else if(state==='menu'||state==='cal'){if(after!=='resume')for(const b of bots)if(dt&&!b.off&&!b.remote)stepBot(b,b.id,Math.min(dt,.03))}
+  render(ms/1000,dt)}
+spawn();requestAnimationFrame(frame);
+/* browsers stop drawing hidden tabs. Keep the room alive for everyone else if you switch tabs */
+{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),40)'],{type:'text/javascript'})));let l=0;w.onmessage=()=>{const n=performance.now(),d=Math.min(.1,(n-l)/1000);l=n;
+  if(document.hidden&&net.on&&state!=='menu'){for(let a=d;a>0;a-=STEP){sim(STEP);if(left<=0&&!net.up)over()}last=n}}}
+window.game={fin,net,voices,AREAS,GATES,areaOf,tag,resolve,get my(){return my},get res(){return resK},feed(L,W,asp,dt){this.clk=(this.clk||1000)+dt*1000;gotPose(L,W,asp,this.clk)},set now(v){NOW=v},set lm(v){lm=v},me,CFG,key,sim,get bots(){return bots},get state(){return state},get it(){return it},set it(v){it=Array.from({length:N},(_,i)=>i===v)},get track(){return{fps,worker:!!TR?.pose?.w,hands:!!TR?.hands?.w}},set gm(v){gm=v},render,hud,set cal(v){cal=v},get raw(){return raw},set mode(v){mode=v},set jump(v){jump=v},get left(){return left},set left(v){left=v}};
+</script>
+</body>
+</html>
