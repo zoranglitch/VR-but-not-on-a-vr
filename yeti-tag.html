@@ -125,7 +125,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
   <p class="small">Camera: push off the ground to run, and pull down on walls and trees to climb. To jump, shove both hands down fast. Make a fist to grab a rope, vine or prop. Pull down hand over hand to climb a rope, or open your hand mid-swing to throw a prop. Turn your head to steer: the further you turn it, the faster you spin, up to the head turn limit in Settings. C resets your floor height. Your video is processed on this device and never sent to other players.</p>
   <p class="small">Keyboard: mouse looks, W/S swing your arms, Space jumps, hold E facing a wall or tree to climb. Hold a mouse button to grab a rope, vine or prop, and let go to throw. On a rope, W climbs up, S goes down, Q swings, and Space leaps off.</p>
   <p class="small">Phone or tablet: left thumb moves, right thumb looks. Push into a wall to climb it. Grab picks up a prop or rope, tap it again to throw or let go. On a rope, push the stick up to climb.</p>
-  <p class="small">All: V turns your microphone on or off in a room, Esc pauses. You start in the old windmill: jump onto the glowing millstone and the whirlwind lifts you to Cloud Tops. Glowing tunnels in the forest walls lead to the other maps.</p></details>
+  <p class="small">All: V turns your microphone on or off in a room, Esc pauses. You start in the old windmill: jump onto the glowing millstone and the whirlwind lifts you to the foot of the giant tree in Cloud Tops. Fall from high up there and your glider opens: it flies where you look. The golden columns of warm air lift you off the ground and back up. Glowing tunnels in the forest walls lead to the other maps.</p></details>
 </div></div>
 
 <div id="cal" class="screen hide"><div class="panel">
@@ -158,6 +158,8 @@ const CFG = {
   stepUp: 1,         // hop onto low ledges while running: 1 = on, 0 = off
   lead: 1.1,         // how much to predict ahead to hide camera delay (0 to 1)
   floorAt: -0.46,    // where your calibrated hand height sits below your eyes
+  safeStart: 25,     // meters. Anyone this close to a player can't start the next round infected
+  windWait: 3,       // seconds before you can ride a whirlwind again
   arena: 22,
   fistOn: .58,       // how curled your fingers must be to grab a rope (0 open, 1 tight fist)
   fistOff: .4,       // ...and how open to let go
@@ -210,12 +212,14 @@ const AREAS=[
   {name:'Red Canyon',  x:0,z:-88,a:50,g:1, env:{fog:[.88,.6,.45],hz:[.98,.7,.5],top:[.3,.42,.7],lo:[.4,.24,.24],hi:[.55,.5,.6],sun:[1.15,.88,.62],bits:[1,.8,.6],o:[.012,0,0,.25]}},
   {name:'Crystal Caves',x:60,z:0,g:1, env:{fog:[.09,.07,.2],hz:[.1,.08,.2],top:[.03,.02,.08],lo:[.5,.36,.82],hi:[.72,.68,1.15],sun:[0,0,0],bits:[.5,1,.95],o:[.026,0,0,.45]}},
   {name:'Lantern City',x:0,z:60,g:1,  env:{fog:[.16,.17,.34],hz:[.4,.28,.45],top:[.04,.05,.16],lo:[.36,.3,.5],hi:[.55,.56,.85],sun:[.5,.45,.62],bits:[1,.8,.5],o:[.014,0,1,.3]}},
-  {name:'Cloud Tops',  x:0,z:0,y:40,g:.38,env:{fog:[.78,.85,.98],hz:[1,.84,.85],top:[.35,.55,.92],lo:[.42,.42,.62],hi:[.5,.56,.76],sun:[.46,.36,.28],bits:[1,1,1],o:[.009,0,0,.5]}}];
+  {name:'Cloud Tops',  x:-7.75,z:15.25,a:62,y:40,g:.38,env:{fog:[.78,.85,.98],hz:[1,.84,.85],top:[.35,.55,.92],lo:[.42,.42,.62],hi:[.5,.56,.76],sun:[.46,.36,.28],bits:[1,1,1],o:[.009,0,0,.5]}}];
 AREAS.forEach(a=>{a.sol=[];a.a=a.a||CFG.arena;a.m=a.a/22});
 /* Drafts: columns of wind between the forest and the clouds. The windmill's whirlwind goes up, the other one brings you down */
 const SKY=40,DRAFT=[{x:-15.5,z:15.5,r:1.45,up:true},{x:0,z:15,r:1.6,up:false}];
 const inDraft=(p,m=0)=>DRAFT.find(d=>Math.hypot(p[0]-d.x,p[2]-d.z)<d.r+m);
-const floorAt=p=>p[1]>36?(inDraft(p,.1)?-1e3:SKY):areaOf(p)===1?-DEEP:0;
+/* the hole down only opens when the downdraft is ready, and the whirlwind's only while it is lifting you */
+const RIDE={on:0,wait:0},hole=p=>{const d=inDraft(p,.1);return d&&(d.up?RIDE.on===1:RIDE.on===-1||RIDE.wait<=0)};
+const floorAt=p=>p[1]>36?(hole(p)?-1e3:SKY):areaOf(p)===1?-DEEP:0;
 const areaOf=p=>p[1]>36?4:p[2]<-30?1:p[2]>30?3:p[0]>30?2:0;
 const near=p=>AREAS[areaOf(p)].sol, gravAt=p=>CFG.gravity*AREAS[areaOf(p)].g;
 let solids=AREAS[0].sol,stat=[],OX=0,OZ=0,OY=0,TOP=[.7,.78,.9];         // where the builder is working, and its color for tops
@@ -229,8 +233,12 @@ function box(x,y,z,w,h,d,col,yaw=0,snow=true){solids.push({t:0,c:[OX+x,OY+y+h/2,
   bake('box',[x,y+h/2,z],yaw,[w,h,d],col);if(snow)bake('box',[x,y+h+.03,z],yaw,[w+.12,.14,d+.12],TOP,.02)}
 function cyl(x,y,z,r,h,col,snow,pass){solids.push({t:1,x:OX+x,z:OZ+z,r,y0:OY+y,y1:OY+y+h,pass});bake('cyl',[x,y+h/2,z],0,[r,h,r],col);if(snow)bake('cyl',[x,y+h+.02,z],0,[r+.06,.12,r+.06],TOP,.02)}
 /* outer walls. gaps = sides that have a tunnel: 0 north, 1 south, 2 west, 3 east */
-function walls(col,gaps,lo=6,hi=10,A=CFG.arena){const n=A>30?19:9;for(let i=0;i<n;i++){const w=A*2/n+.6,p=-A+(i+.5)*A*2/n;
-  [[p,-A-1.4],[p,A+1.4],[-A-1.4,p],[A+1.4,p]].forEach(([x,z],k)=>{const y=i===(n-1)/2&&gaps.includes(k)?4.5:0;box(x,y,z,k<2?w:3,sr(lo,hi)-y,k<2?3:w,col,y?0:sr(-.05,.05))})}}
+const RAISE=[9,8,7,8,24];
+function walls(col,gaps,lo=6,hi=10,A=CFG.arena){const id=AREAS.findIndex(a=>a.sol===solids),up=RAISE[id],Y=lo+up-2.6;        // Y: where the overhang starts, above the floor
+  const n=A>30?19:9;for(let i=0;i<n;i++){const w=A*2/n+.6,p=-A+(i+.5)*A*2/n;
+  [[p,-A-1.4],[p,A+1.4],[-A-1.4,p],[A+1.4,p]].forEach(([x,z],k)=>{const y=i===(n-1)/2&&gaps.includes(k)?4.5:0;box(x,y,z,k<2?w:3,sr(lo,hi)+up-y,k<2?3:w,col,y?0:sr(-.05,.05));solids.at(-1).slip=OY+Y-2})}
+  const keep=seed,ice=mix(col,[.8,.95,1.1],.55);for(const[y,h,d,c]of[[Y,.9,1.3,mix(col,ice,.5)],[Y+.9,1.5,2.7,ice]])for(let k=0;k<4;k++){const e=(A-d/2)*(k%2?1:-1);box(k<2?0:e,y,k<2?e:0,k<2?A*2:d,h,k<2?d:A*2,c,0,false);solids.at(-1).slip=-1e9}
+  for(let k=0;k<4;k++){const e=(A-2.72)*(k%2?1:-1);bake('box',[k<2?0:e,OY+Y+.95-OY,k<2?e:0],0,k<2?[A*2-5.4,.12,.1]:[.1,.12,A*2-5.4],[1.3,1.7,2],0)}seed=keep}
 /* ropes and vines: a chain of points held up at the top */
 const ropes=[];
 function hang(x,y,z,l,vine){const n=Math.max(3,Math.round(l/.4)),q=[];for(let i=0;i<=n;i++)q.push([OX+x,OY+y-l*i/n,OZ+z]);ropes.push({i:ropes.length,a:q[0].slice(),l,seg:l/n,n,q,o:q.map(p=>p.slice()),vine,hot:false,ph:ropes.length*1.7})}
@@ -334,13 +342,30 @@ function face(P,col){const n=norm(cross(sub(P[1],P[0]),sub(P[2],P[0])));for(cons
   for(const[x,z,y]of[[-8,-10,2.4],[7,-10,2.8],[9.5,3,2.3],[-10.5,3,2.3],[-5,13,2.8]]){box(x,y,z,1.7,.16,2.6,[.8,.35,.38],0,false);solids.at(-1).pass=true}}
 /* ---- Cloud Tops ---- low gravity */
 const LOW=stat;stat=[];
-{ inArea(4);TOP=[1,.98,1.02];const W=[.93,.94,1.02],PK=[1.02,.8,.88],BL=[.7,.82,1.05];ground([.92,.94,1.03]);walls(W,[],4,8);
-  for(const d of DRAFT){bake('cyl',[d.x,.03,d.z],0,[d.r+.05,.05,d.r+.05],d.up?[.45,.75,.95]:[.25,.38,.7],0);for(let i=0;i<16;i++){const a=i/16*6.2832;bake('sph',[d.x+Math.cos(a)*(d.r+.4),.06,d.z+Math.sin(a)*(d.r+.4)],0,[.42,.26,.42],i%2?W:d.up?BL:PK,.02)}}
-  const puff=(x,z,y,r,c)=>{solids.push({t:1,x:OX+x,z:OZ+z,r,y0:OY+y,y1:OY+y+.5,pass:true});for(let i=0;i<7;i++){const a=i*.9;bake('sph',[x+Math.cos(a)*r*.62,y+.08,z+Math.sin(a)*r*.62],0,[r*.46,.42,r*.46],c,.03)}bake('cyl',[x,y+.3,z],0,[r*.95,.4,r*.95],c,.02)};
-  [[-6,-5,1.6,2.2,PK],[4,-8,2.8,2,BL],[10,-2,4,2.4,W],[7,7,5.4,2.1,PK],[-2,10,6.6,2.3,BL],[-10,6,7.8,2.2,W],[-12,-3,9,2.4,PK],[-4,-12,9.8,2,BL],[5,-14,8.4,2.2,W],[14,-11,6.4,2.4,PK],[16,8,3,2,BL],[-9,12,4.4,2,PK],[-16,-14,3.6,2.4,W],[0,0,4.4,1.8,W],[1,-3,11,2.6,PK],[12,16,7.4,2.2,W],[7,-1,2.2,1.8,BL]].forEach(a=>puff(...a));
-  for(const[x,z,h,c]of[[-9,-9,6,BL],[9,3,7,PK],[-6,4,8,W],[3,14,5,BL],[14,-5,8,W]]){cyl(x,0,z,.6,h,c,false);cyl(x,h,z,1.5,.35,c,true,true)}
-  for(let i=0;i<26;i++)bake('sph',[sr(-21,21),0,sr(-21,21)],0,[sr(.8,2),sr(.15,.4),sr(.8,2)],W,.02);
-  [[1.5,.45,.45],[1.5,.95,.4],[.5,1.4,.6],[.45,.8,1.6]].forEach((c,j)=>{for(let i=0;i<22;i++){const a=i/21*Math.PI,q=9-j*.45;bake('box',[-18+j*.01,Math.sin(a)*q-.3,Math.cos(a)*q],0,[.5,.5,1.5],c,0)}})}
+{ inArea(4);TOP=[1,.98,1.02];const W=[.93,.94,1.02],PK=[1.02,.8,.88],BL=[.7,.82,1.05],GD=[1.02,.9,.66],A=AREAS[4].a;bake('box',[0,-.5,0],0,[A*2+8,1,A*2+8],[.92,.94,1.03],0);walls(W,[],4,8,A);G.puf=sphG(9,6,1);
+  for(const d of DRAFT){const X=d.x-OX,Z=d.z-OZ;bake('cyl',[X,.03,Z],0,[d.r+.05,.05,d.r+.05],d.up?[.45,.75,.95]:[.25,.38,.7],0);for(let i=0;i<16;i++){const a=i/16*6.2832;bake('puf',[X+Math.cos(a)*(d.r+.4),.06,Z+Math.sin(a)*(d.r+.4)],0,[.42,.26,.42],i%2?W:d.up?BL:PK,.02)}}
+  const puff=(x,z,y,r,c,k=5)=>{solids.push({t:1,x:OX+x,z:OZ+z,r,y0:OY+y,y1:OY+y+.5,pass:true});for(let i=0;i<k;i++){const a=i*6.283/k;bake('puf',[x+Math.cos(a)*r*.62,y+.08,z+Math.sin(a)*r*.62],0,[r*.5,.42,r*.5],c,.03)}bake('cyl',[x,y+.3,z],0,[r*.95,.4,r*.95],c,.02)};
+  for(const[x,z]of[[24,-34],[-32,-6],[-14,40],[40,4],[14,30],[-40,-42]]){bake('cyl',[x,.03,z],0,[2.5,.05,2.5],[1.05,.86,.5],0);for(let i=0;i<14;i++){const a=i/14*6.2832;bake('puf',[x+Math.cos(a)*2.8,.08,z+Math.sin(a)*2.8],0,[.6,.3,.6],i%2?GD:PK,.02)}}                 // warm air rises here
+  // the old cloud steps, spread out over the bigger map
+  [[-6,-5,1.6,2.2,PK],[4,-8,2.8,2,BL],[10,-2,4,2.4,W],[7,7,5.4,2.1,PK],[-2,10,6.6,2.3,BL],[-10,6,7.8,2.2,W],[-12,-3,9,2.4,PK],[-4,-12,9.8,2,BL],[5,-14,8.4,2.2,W],[14,-11,6.4,2.4,PK],[16,8,3,2,BL],[-9,12,4.4,2,PK],[-16,-14,3.6,2.4,W],[12,16,7.4,2.2,W]].forEach(([x,z,y,q,c])=>puff(x*2.1,z*2.1,y,q*1.25,c));
+  // floating islands to glide to, each with a little lantern tree
+  for(let i=0;i<20;i++){const a=i*2.4,q=26+(i*7.3)%28,x=clamp(Math.cos(a)*q,-52,52),z=clamp(Math.sin(a)*q,-52,52),y=4+(i*5.7)%19,R=2.8+(i%3)*.7;puff(x,z,y,R,[W,PK,BL,GD][i%4],7);bake('cone',[x,y-.9,z],0,[R*.7,-2.2,R*.7],[.8,.74,.9],.03);if(i%2){cyl(x+.6,y+.4,z-.5,.13,1.9,[.62,.5,.56],false);bake('puf',[x+.6,y+2.7,z-.5],0,[.75,.6,.75],[.62,.86,.8],.04);bake('puf',[x+1.1,y+2.2,z-.2],0,[.16,.2,.16],[2,1.5,.7],0)}}
+  for(const[x,z,h,c]of[[-34,-22,9,BL],[30,14,12,PK],[-24,26,14,W],[12,38,8,BL],[38,-28,16,W]]){cyl(x,0,z,.9,h,c,false);cyl(x,h,z,2.4,.4,c,true,true)}
+  for(let i=0;i<34;i++)bake('puf',[sr(-60,60),0,sr(-60,60)],0,[sr(1.2,3.4),sr(.15,.5),sr(1.2,3.4)],W,.02);
+  [[1.5,.45,.45],[1.5,.95,.4],[.5,1.4,.6],[.45,.8,1.6]].forEach((c,j)=>{for(let i=0;i<26;i++){const a=i/25*Math.PI,q=24-j*1.1;bake('box',[-52+j*.01,Math.sin(a)*q-.3,Math.cos(a)*q],0,[1.1,1.15,3.4],c,0)}});
+  /* The Moonpear: a giant pale tree. Three round decks, a spiral of cloud steps, vines between the decks, and glowing pears */
+  const BK=[.78,.68,.72],BK2=[.66,.55,.62],DK=[.7,.56,.5],LF=[[.55,.82,.78],[.66,.9,.8],[.5,.72,.82],[.98,.8,.86]];
+  let y0=0;for(const[y1,q]of[[7,5.4],[14,4.9],[21,4.4],[28,3.9],[35,3.3],[42,2.7],[49,2]]){cyl(0,y0,0,q,y1-y0+.05,y1%2?BK:BK2,false);for(let i=0;i<7;i++){const a=i*.9+y1*.3;bake('puf',[Math.cos(a)*q*.93,(y0+y1)/2,Math.sin(a)*q*.93],a,[.55,(y1-y0)*.62,.55],i%2?BK2:BK,.03)}y0=y1}
+  for(let i=0;i<9;i++){const a=i*.698+.35;if(Math.abs(Math.sin(a))<.45)continue;bake('puf',[Math.cos(a)*6.1,.3,Math.sin(a)*6.1],-a,[2.6,.9,.8],BK2,.03)}                       // roots, leaving both winds clear
+  const vines=[[1.05,2.09,4.2,5.23],[.5,1.8,3.6,4.9],[1.2,2.7,4.4,5.8]];
+  [[14,9.6],[27,8.8],[40,8]].forEach(([y,R],k)=>{solids.push({t:1,x:OX,z:OZ,r:R,y0:OY+y,y1:OY+y+.4,pass:true});bake('cyl',[0,y+.2,0],0,[R,.4,R],DK,.03);for(let i=0;i<18;i++){const a=i/18*6.2832;bake('puf',[Math.cos(a)*R*.97,y+.25,Math.sin(a)*R*.97],0,[1.25,.5,1.25],LF[(i+k)%4],.04)}
+    for(let i=0;i<6;i++){const a=i*1.047+k;bake('box',[Math.cos(a)*R*.55,y-.5,Math.sin(a)*R*.55],-a,[R*.8,.5,.4],BK2,.03)}
+    for(const a of vines[k]){const x=Math.cos(a)*(R-1),z=Math.sin(a)*(R-1),low=k?y-13+.4:0;hang(x,y,z,y-low-.8,true)}
+    for(let i=0;i<5;i++){const a=i*1.257+k*.6,x=Math.cos(a)*(R-.3),z=Math.sin(a)*(R-.3);bake('cyl',[x,y-.6,z],0,[.03,1,.03],BK2,0);bake('puf',[x,y-1.4,z],0,[.34,.46,.34],[2.1,1.7,.8],0);bake('puf',[x,y-1,z],0,[.18,.24,.18],[2.1,1.7,.8],0)}});
+  for(let i=0;i<22;i++){const y=1.7+i*1.86,a=1.25+i*.66,tr=y<14?5.2:y<28?4.3:3.1;if(y<6&&Math.abs(Math.sin(a))<.5)continue;puff(Math.cos(a)*(tr+1.3),Math.sin(a)*(tr+1.3),y,1.5,i%2?W:PK,4)}
+  for(let i=0;i<26;i++){const a=i*2.4,q=3+(i%5)*2.1,y=45+(i*3.1)%7-q*.25;bake('puf',[Math.cos(a)*q,y,Math.sin(a)*q],a,[3.4,2.3,3.4],LF[i%4],.05)}
+  solids.push({t:1,x:OX,z:OZ,r:6,y0:OY+49,y1:OY+49.5,pass:true});bake('cyl',[0,49.3,0],0,[6,.5,6],LF[1],.03);for(let i=0;i<9;i++){const a=i*.698;bake('puf',[Math.cos(a)*5.7,49.3,Math.sin(a)*5.7],0,[1.5,.7,1.5],LF[i%4],.04)}bake('puf',[0,52,0],0,[.9,1.2,.9],[2.2,1.8,.8],0);bake('puf',[0,53.2,0],0,[.5,.7,.5],[2.2,1.8,.8],0);bake('cyl',[0,50.4,0],0,[.12,1.6,.12],BK2,0);
+  hang(4.6,49,0,8.2,true);hang(-4.6,49,0,8.2,true)}
 const HIGH=stat;stat=LOW;OY=0;
 /* ---- tunnels: solid for both maps they join ---- */
 const GATES=[];
@@ -371,7 +396,7 @@ function drawDoors(p){const a=areaOf(p);for(let k=0;k<3;k++){const[to,ax,s]=TUN[
     put('box',trs(q,0,ax?[4.4,h,.14]:[.14,h,4.4]),c,.22);for(let i=0;i<4;i++){const y=4.05-h+h*(i+.5)/4,z=[0,y,0];z[ax]=30*s;put('box',trs(z,0,ax?[4.4,.07,.2]:[.2,.07,4.4]),mul(c,1.25),.3)}}}
 /* safety net: nobody can leave the maps and tunnels */
 const ZONES=[...AREAS.slice(0,4).map(a=>[a.x,a.z,a.a+.2,a.a+.2]),[0,-30,2.15,9.5],[0,30,2.15,9.5],[30,0,9.5,2.15]];
-function keepIn(q){if(q[1]>36){const a=AREAS[4],w=a.a+.2;return[clamp(q[0],a.x-w,a.x+w),Math.min(q[1],SKY+16),clamp(q[2],a.z-w,a.z+w)]}
+function keepIn(q){if(q[1]>36){const a=AREAS[4],w=a.a+.2;return[clamp(q[0],a.x-w,a.x+w),Math.min(q[1],SKY+60),clamp(q[2],a.z-w,a.z+w)]}
   let b=null,bd=1e9;for(const[x,z,w,d]of ZONES){const X=clamp(q[0],x-w,x+w),Z=clamp(q[2],z-d,z+d),e=(X-q[0])**2+(Z-q[2])**2;if(e<bd){bd=e;b=[X,Math.min(q[1],areaOf(q)===1?28:q[1]>14&&inDraft(q,1.5)?99:16),Z];if(!e)break}}return b}
 /* distance from a point to a solid, with outward normal */
 function dist(s,p){
@@ -397,16 +422,16 @@ const GRID=AREAS.map(()=>new Map()),REACH=1.6;
 function around(q){const a=areaOf(q),X=Math.floor(q[0]/2),Z=Math.floor(q[2]/2),k=X*4096+Z,g=GRID[a];let l=g.get(k);if(l)return l;
   const x0=X*2-REACH,x1=X*2+2+REACH,z0=Z*2-REACH,z1=Z*2+2+REACH;l=AREAS[a].sol.filter(s=>{if(s.t===2)return true;const hx=s.t===3?s.R:s.t?s.r:Math.abs(s.cs)*s.h[0]+Math.abs(s.sn)*s.h[2],hz=s.t===3?s.R:s.t?s.r:Math.abs(s.sn)*s.h[0]+Math.abs(s.cs)*s.h[2],x=s.t?s.x:s.c[0],z=s.t?s.z:s.c[2];
     return x+hx>x0&&x-hx<x1&&z+hz>z0&&z-hz<z1});g.set(k,l);return l}
-function resolve(p,r,skipAbove=1e9){let q=p,hit=null;
+function resolve(p,r,skipAbove=1e9){let q=p,hit=null,slip=false;
   for(let k=0;k<3;k++){let any=false;
     const fl=r+floorAt(q);if(q[1]<fl){q=[q[0],fl,q[2]];hit=hit||[0,1,0];any=true}
-    for(const s of around(q)){if(s.pass&&topOf(s)>skipAbove)continue;const h=dist(s,q);if(h.d<r-1e-5){q=add(q,mul(h.n,r-h.d));if(!hit||h.n[1]>hit[1])hit=h.n;any=true}}
+    for(const s of around(q)){if(s.pass&&topOf(s)>skipAbove)continue;const h=dist(s,q);if(h.d<r-1e-5){q=add(q,mul(h.n,r-h.d));if(!hit||h.n[1]>hit[1])hit=h.n;if(s.slip!==undefined&&q[1]>s.slip)slip=true;any=true}}
     if(!any)break}
   q=keepIn(q);
-  return{p:q,n:hit}}
+  return{p:q,n:hit,slip}}
 const HR=.1;
 function sweep(a,b){const d=sub(b,a),n=Math.max(1,Math.ceil(len(d)/.07));let p=a;
-  for(let i=1;i<=n;i++){p=add(a,mul(d,i/n));const h=resolve(p,HR,me.p[1]);if(h.n)return{p:h.p,n:h.n}}return{p,n:null}}
+  for(let i=1;i<=n;i++){p=add(a,mul(d,i/n));const h=resolve(p,HR,me.p[1]);if(h.n)return{p:h.p,n:h.n,slip:h.slip}}return{p,n:null}}
 
 /* ================= PLAYER: hand-powered movement ================= */
 const me={p:[0,1,0],v:[0,0,0],yaw:0,pitch:0,hist:[],hands:[0,1].map(i=>({off:[i?.35:-.35,-.5,.35],want:[i?.35:-.35,-.5,.35],pos:[0,0,0],on:false,at:null,n:null,
@@ -422,10 +447,30 @@ const BR=.32;
 function reachTo(T){const a=sweep(me.p,T).p,e=len(sub(a,T));if(e<.12)return{p:a,e};
   const up=sweep(me.p,add(me.p,[0,.65,0])).p,b=sweep(up,T).p,f=len(sub(b,T));return f<e?{p:b,e:f}:{p:a,e}}
 /* wind carries you: up out of the windmill, or gently down from the clouds */
-function drafts(dt){const p=me.p,d=inDraft(p);me.wind=0;if(!d||me.hands.some(h=>h.rope))return;const k=1-Math.exp(-dt*4.5),pull=(vy,c)=>{me.v=[me.v[0]+((d.x-p[0])*c-me.v[0])*k,me.v[1]+(vy-me.v[1])*k+gravAt(p)*dt,me.v[2]+((d.z-p[2])*c-me.v[2])*k];me.wind=1};
-  if(d.up){if(p[1]<.75)return;if(p[1]<SKY+1.6)pull(p[1]<6?6.5:15,2.4);else{const o=norm([AREAS[4].x-d.x,0,AREAS[4].z-d.z]);me.v=[o[0]*4.6,Math.max(me.v[1]*.6,2.6),o[2]*4.6];me.wind=1}}
-  else if(p[1]>SKY-3)pull(-7,2.6);else if(p[1]>2.2)pull(p[1]>9?-12:-3.4,2);
-  if(!me.gust){me.gust=1;blip(180,520,.7,.12,'triangle')}clearTimeout(me.gt);me.gt=setTimeout(()=>me.gust=0,900)}
+function drafts(dt){const p=me.p,d=inDraft(p);me.wind=0;RIDE.wait=Math.max(0,RIDE.wait-dt);
+  const done=()=>{if(RIDE.on){RIDE.on=0;RIDE.wait=CFG.windWait}};if(!d||me.hands.some(h=>h.rope)){done();RIDE.stand=0;return}
+  if(!RIDE.on&&d.up&&p[1]<6){RIDE.stand=p[1]>.75?(RIDE.stand||0)+dt:0;if(RIDE.stand<1)return}
+  if(RIDE.wait>0&&!RIDE.on)return;const k=1-Math.exp(-dt*4.5),pull=(vy,c)=>{me.v=[me.v[0]+((d.x-p[0])*c-me.v[0])*k,me.v[1]+(vy-me.v[1])*k+gravAt(p)*dt,me.v[2]+((d.z-p[2])*c-me.v[2])*k];me.wind=1;RIDE.on=d.up?1:-1};
+  if(d.up){if(p[1]<.75||p[1]>36&&!RIDE.on)return;if(p[1]<SKY+1.6)pull(p[1]<6?6.5:15,2.4);else{const o=norm([d.x-AREAS[4].x,0,d.z-AREAS[4].z]);me.v=[o[0]*4.6,Math.max(me.v[1]*.6,2.6),o[2]*4.6];me.wind=1;if(Math.hypot(p[0]-d.x,p[2]-d.z)>.9)done()}}      // out on top, beside the tree
+  else if(p[1]>SKY-3)pull(-7,2.6);else if(p[1]>2.2)pull(p[1]>9?-12:-3.4,2);else done();
+  if(me.wind&&!me.gust){me.gust=1;blip(180,520,.7,.12,'triangle')}clearTimeout(me.gt);me.gt=setTimeout(()=>me.gust=0,900)}
+/* nobody can rest on top of the slippery ledge: it slides you back into the map */
+function slideOff(b,dt){const p=b.p,A=AREAS[areaOf(p)];if(Math.max(Math.abs(p[0]-A.x),Math.abs(p[2]-A.z))<A.a-3.6)return;const q=resolve([p[0],p[1]-.12,p[2]],.36);if(!q.slip||!q.n||q.n[1]<.5)return;
+  const x=p[0]-A.x,z=p[2]-A.z,d=Math.abs(x)>Math.abs(z)?[-Math.sign(x),0,0]:[0,0,-Math.sign(z)];b.v=[b.v[0]+(d[0]*5-b.v[0])*Math.min(1,dt*8),b.v[1],b.v[2]+(d[2]*5-b.v[2])*Math.min(1,dt*8)];b.p=add(p,mul(d,3*dt))}
+/* Glider: opens by itself when you fall in Cloud Tops, and flies where you look. Looking down dives, looking up floats */
+const airBelow=(p,h)=>{for(let y=.6;y<=h;y+=.7)if(p[1]-y<SKY+.3||resolve([p[0],p[1]-y,p[2]],.28).n)return false;return true};
+const WARM=[[24,-34],[-32,-6],[-14,40],[40,4],[14,30],[-40,-42]].map(([x,z])=>[AREAS[4].x+x,AREAS[4].z+z]),WARMTOP=SKY+46;
+const inWarm=p=>p[1]>36&&p[1]<WARMTOP&&WARM.some(w=>Math.hypot(p[0]-w[0],p[2]-w[1])<2.6);
+function glide(dt){const p=me.p,warm=areaOf(p)===4&&inWarm(p)&&!me.hands.some(h=>h.rope);
+  if(warm){const k=1-Math.exp(-dt*3.2);if(!me.warm)blip(200,520,.6,.1,'triangle');me.warm=1;me.v[1]+=(10-me.v[1])*k+gravAt(p)*dt;if(p[1]>SKY+4&&!me.gl&&!me.hands.some(h=>h.on)){me.gl=1;me.glT=0}
+    if(me.gl){const f=fwd(me.yaw);me.v[0]+=(f[0]*2.4-me.v[0])*k*.6;me.v[2]+=(f[2]*2.4-me.v[2])*k*.6}return}me.warm=0;
+  const off=areaOf(p)!==4||me.wind||me.hands.some(h=>h.rope||h.on);me.slipT=Math.max(0,(me.slipT||0)-dt);
+  slideOff(me,dt);
+  if(me.gl){if(off||!airBelow(p,.6)){me.gl=0;me.glT=.4;return}}
+  else{me.glT=(me.glT||0)-dt;if(off||me.glT>0||me.v[1]>-1.2)return;me.glT=.08;if(!airBelow(p,8.4))return;                                         // higher than a normal jump
+    me.gl=1;blip(260,620,.35,.12,'triangle')}
+  const f=fwd(me.yaw),a=clamp(me.pitch,-1.2,.9),dive=Math.max(0,-a-.05),sp=8.5+dive*8,T=[f[0]*sp,-(1.9+dive*8.5-Math.max(0,a)*1.6),f[2]*sp],k=1-Math.exp(-dt*2.4);
+  me.v=me.v.map((v,i)=>v+(T[i]-v)*k);me.v[1]+=gravAt(p)*dt}
 const p0Draft=()=>me.p[1]<3&&inDraft(me.p,1.7)?.up;                       // no automatic hop onto the millstone: flying up is your choice
 const hanging=()=>me.hands.some(h=>h.rope);
 function stepMe(dt){
@@ -445,8 +490,9 @@ function stepMe(dt){
       if(h.loose>0){const g=best||reachTo(T),d=sub(g.p,h.pos),l=len(d),st=Math.max(18,l*40)*dt;h.loose-=dt;h.on=false;
         if(l>st&&l<5){h.pos=add(h.pos,mul(d,st/l));continue}h.pos=g.p;h.loose=0;h.caught=0}}
     let q=sweep(h.pos,T);
+    if(q.slip){h.on=false;h.pos=resolve(sub(T,mul(q.n,dot(sub(T,q.p),q.n))),HR,me.p[1]).p;if(!(me.slipT>0))blip(900,300,.18,.06);me.slipT=.5;continue}             // too slippery to hold: the hand just slides
     if(q.n){const deep=sub(T,q.p),slid=resolve(sub(T,mul(q.n,dot(deep,q.n))),HR,me.p[1]).p;if(len(sub(slid,q.p))>.5&&reachTo(slid).e>.15){h.on=true;h.n=q.n;h.pos=h.at=q.p;continue}}      // sliding would put it behind something: stay on this side
-    if(!q.n&&was){const e=resolve(sub(T,mul(h.n,.02)),HR,me.p[1]);if(e.n)q={p:T,n:e.n}}     // within 2 cm still counts as touching, so contact doesn't flicker
+    if(!q.n&&was){const e=resolve(sub(T,mul(h.n,.02)),HR,me.p[1]);if(e.n&&!e.slip)q={p:T,n:e.n}}     // within 2 cm still counts as touching, so contact doesn't flicker
     if(q.n){h.on=true;h.n=q.n;const deep=dot(sub(T,q.p),q.n);h.pos=resolve(sub(T,mul(q.n,deep)),HR,me.p[1]).p;h.at=h.pos;
       touch.push({h,n:q.n,need:Math.max(0,-deep),push:mul(toWorld(q.n[1]>.6?h.u:h.uw),-1)});h.age=was?(h.age||0)+dt:0;if(!was)thump(.25+Math.min(len(h.u),5)*.12)}
     else{h.on=false;h.pos=q.p}
@@ -456,7 +502,7 @@ function stepMe(dt){
   /* Going backwards has to be on purpose: both hands shoving forward together (or the S key). One hand swinging
      forward, leaning, or a tracking glitch never moves you back, and pushing forward always works. */
   const floor=touch.filter(t=>t.n[1]>.6),shove=mode==='key'?!!(key.KeyS||key.ArrowDown||pad.y>.5):floor.length>1&&floor.every(t=>dot(t.push,ff)<-.8);
-  me.back=shove?(me.back||0)+dt:0;const backOK=me.back>.16&&dot(v,ff)<.6;
+  me.back=shove?(me.back||0)+dt:0;const backOK=me.back>(mode==='cam'&&slowEyes()?.45:.16)&&dot(v,ff)<.6&&!(mode==='cam'&&(me.run||(me.beat||0)>.2));
   const [HL,HR2]=me.hands,both=mode==='key'||me.shove>0;                    // one hand landing hard is a step, two together is a jump
   for(const h of me.hands)h.climb=h.off[1]>-.02?1.2:Math.max(0,(h.climb||0)-dt);      // a hand that was just up high is climbing
   for(const t of touch){const g=t.n[1]>.6;
@@ -468,25 +514,31 @@ function stepMe(dt){
     let p=flat(t.push,t.n),sp=len(p);
     if(mode==='cam'){t.h.vague=clamp((t.h.vague||0)+(NOW-sureT(me.hands.indexOf(t.h))>350?dt*3:-dt*3),0,1);           // guessing where this hand is: wobbles don't count as pushes
       const cut=Math.max(1,$('reach').value/1.8)*(((me.beat||0)>.42?.12:.72)+((me.beat||0)>.42?1:2.7)*t.h.vague),q=Math.max(0,sp-cut);p=mul(p,sp?q/sp:0);sp=q}
-    if(mode==='cam'&&g&&$('easy').value==='1'&&(me.beat||0)<.3&&sp<2.4)sp=0;
+    if(mode==='cam'&&g&&$('easy').value==='1'&&(me.beat||0)<.3&&(sp<2.4||me.calm>.6||slowEyes()))sp=0;            
     if(sp<.35)still++;
     const isBack=dot(p,ff)<-.2*sp;
     if(g){if(sp<.45||(isBack&&!backOK))continue}                  // swinging forward again: slide, don't brake
     else if(sp<.45||p[1]<-.2||(isBack&&p[1]<.75*sp))continue;      // brushing a wall while your hand swings forward does nothing
     const lifts=g||p[1]>(dot(ff,t.n)<-.35?.3:.75)*sp;                                      // on a wall, only pulling yourself up holds you up
     if(!g&&lifts)me.lift=.5;
-    const want=Math.min(sp*(g?CFG.runPush:CFG.climbPush),g?(isBack?2.6:CFG.maxSpeed):4),d=mul(p,1/sp),cur=dot(v,d);
+    const even=mode==='cam'&&g&&!isBack&&me.run?Math.max(2,me.beat*3.1*1.15):99,want=Math.min(even,sp*(g?CFG.runPush:CFG.climbPush),g?(isBack?2.6:CFG.maxSpeed):4),d=mul(p,1/sp),cur=dot(v,d);
     if(want>cur){v=add(v,mul(d,(want-cur)*(1-Math.exp(-dt*28))));drive=drive||lifts}
     else if(cur>0&&want>cur*.6)drive=drive||lifts}
   if(mode==='cam'&&$('easy').value==='1'){
     // measured on your real arms (in meters x 1.8), so the Arm reach setting doesn't change it
-    const M=me.arm||[[0,0],[0,0]],sw=me.sw=me.sw||{v:[0,0,0],lo:[0,0,0],hi:[0,0,0]},q=1-Math.exp(-dt*16),was=sw.v.slice();
-    [(M[0][0]-M[1][0])*1.8,(M[0][1]-M[1][1])*1.8,(M[0][0]+M[1][0])*1.8].forEach((x,k)=>{sw.v[k]+=(x-sw.v[k])*q;sw.lo[k]=Math.min(sw.v[k],sw.lo[k]+dt*.45);sw.hi[k]=Math.max(sw.v[k],sw.hi[k]-dt*.45)});
+    const M=me.arm||[[0,0],[0,0]],sw=me.sw=me.sw||{v:[0,0,0,0],lo:[0,0,0,0],hi:[0,0,0,0]},q=1-Math.exp(-dt*16),was=sw.v.slice();
+    [(M[0][0]-M[1][0])*1.8,(M[0][1]-M[1][1])*1.8,(M[0][0]+M[1][0])*1.8,(M[0][1]+M[1][1])*1.8].forEach((x,k)=>{sw.v[k]+=(x-sw.v[k])*q;sw.lo[k]=Math.min(sw.v[k],sw.lo[k]+dt*.45);sw.hi[k]=Math.max(sw.v[k],sw.hi[k]-dt*.45)});
     me.vague=clamp((me.vague||0)+([0,1].every(i=>NOW-sureT(i)>350)?dt*3:-dt*3),0,1);      // both hands out of sight: only believe big swings
-    const R=k=>sw.hi[k]-sw.lo[k],V=k=>(sw.v[k]-was[k])/dt,need=0.2+.22*me.vague;
-    const turns=Math.hypot(V(0),V(1))/2*clamp((Math.hypot(R(0),R(1))-need)/.16,0,1),both1=Math.abs(V(2))/2*1.15*clamp((R(2)-need)/.16,0,1),both2=me.shove>0?0:both1,beat=Math.max(turns,both2);
-    me.beat=(me.beat||0)+(beat-(me.beat||0))*(1-Math.exp(-dt*(beat>(me.beat||0)?9:beat<.12?6.5:3.2)));
-    if(ground&&!wall&&me.beat>.42&&!backOK){const want=Math.min(me.beat*2.3,CFG.maxSpeed),cur=dot(v,ff);if(want>cur){v=add(v,mul(ff,(want-cur)*(1-Math.exp(-dt*7))));drive=true}}}
+    const R=k=>sw.hi[k]-sw.lo[k];
+    // both hands resting: small wobbles from the camera must not push you around
+    // look at each hand by itself: resting means neither one is going anywhere, forward, back, up or down
+    const c4=me.c4=me.c4||{v:[0,0,0,0],lo:[0,0,0,0],hi:[0,0,0,0]};[M[0][0],M[0][1],M[1][0],M[1][1]].forEach((x,k)=>{c4.v[k]+=(x-c4.v[k])*(1-Math.exp(-dt*9));c4.lo[k]=Math.min(c4.v[k],c4.lo[k]+dt*.07);c4.hi[k]=Math.max(c4.v[k],c4.hi[k]-dt*.07)});
+    const rest=[0,1,2,3].every(k=>c4.hi[k]-c4.lo[k]<(.08+.06*me.vague)*(k%2?1.3:1))&&!(me.shove>0)&&(me.beat||0)<.3;me.calm=rest?Math.min(1,(me.calm||0)+dt*1.6):0;if(me.calm>.6&&ground&&!wall&&!me.wind){const f=Math.exp(-dt*7);v=[v[0]*f,v[1],v[2]*f]}
+    const V=k=>(sw.v[k]-was[k])/dt,need=0.2+.26*me.vague+(slowEyes()?0.08:0);
+    const turns=Math.hypot(V(0),V(1))/2*clamp((Math.hypot(R(0),R(1))-need)/.16,0,1),both1=Math.hypot(V(2),V(3)*.9)/2*1.1*clamp((Math.hypot(R(2),R(3)*.9)-need*1.25)/.16,0,1),both2=me.shove>0?0:both1,beat=Math.max(turns,both2);
+    me.beat=(me.beat||0)+(beat-(me.beat||0))*(1-Math.exp(-dt*(beat>(me.beat||0)?9:beat<.12&&!me.run?6.5:beat<.12?4.8:3.2)));
+    me.run=me.beat>(me.run?.24:.42);                                  // once you are running, a weaker swing doesn't stop you dead
+    if(ground&&!wall&&me.run&&!backOK){const want=Math.min(me.beat*3.1,CFG.maxSpeed),cur=dot(v,ff);if(want>cur){v=add(v,mul(ff,(want-cur)*(1-Math.exp(-dt*7))));drive=true}}}
   const running=mode==='key'?drive:(me.beat||0)>0.2||drive;me.idle=running?0:(me.idle||0)+dt;
   /* carve: on the ground your speed swings round to where you look, instead of drifting sideways. In the air you steer a little */
   {const h=[v[0],0,v[2]],hv=len(h),along=dot(h,ff);if(hv>.4&&along>-.2*hv&&!wall){const k=1-Math.exp(-dt*(ground?(running?CFG.carve:CFG.carve*.5):1.3)),n=norm(mix(mul(h,1/hv),ff,k)),keep=hv*(1-(ground?0.03:0)*k);v=[n[0]*keep,v[1],n[2]*keep]}}
@@ -498,7 +550,8 @@ function stepMe(dt){
   else v[1]-=gravAt(me.p)*dt;
   const cl=len(c),mx=10*dt;if(cl>mx)c=mul(c,mx/cl);
   const q=body(add(add(me.p,mul(v,dt)),c));me.p=q.p;
-  if(q.n){const k=dot(v,q.n);if(k<0)v=sub(v,mul(q.n,k));if(q.n[1]>.6&&!ground){const f=Math.exp(-1.5*dt);v[0]*=f;v[2]*=f}}
+  if(q.n){const k=dot(v,q.n);if(k<0)v=sub(v,mul(q.n,k));if(q.n[1]>.6&&!ground){me.float=(me.float||0)+dt;const f=Math.exp(-(mode==='key'||me.wind?1.5:me.run&&me.float<1.1?1.2:me.float<.2?2:6.5)*dt);v[0]*=f;v[2]*=f}}
+  if(ground||!q.n)me.float=0;                                       // no hands down: a short glide between strokes, then you stop
   me.hop=Math.max(0,(me.hop||0)-dt);
   if(CFG.stepUp&&running&&me.hop<=0&&!hanging()&&!(p0Draft())&&(mode==='cam'||key.KeyW||key.ArrowUp||pad.y<-.35)){
     const t=add(me.p,add(mul(ff,.16),[0,.03,0])),w=body(t).p,blocked=dot(sub(w,me.p),ff)<.07;      // something low is in the way
@@ -606,31 +659,38 @@ const HOMES=[[-12,-14],[12,-14],[0,-11],[-18,-7],[18,-8],[-7,7],[8,6],[4,-19]];
 function newBot(id){const[x,z]=HOMES[(id+7)%8];return{id,name:NAMES[(id+6)%7],col:COL[(id+6)%7],p:[x,.5,z],v:[0,0,0],yaw:0,t:rnd(.5),air:0,side:1,sideT:0,leap:2,ph:0,stun:0,away:0,area:0,hat:(id*3+1)%7,off:false,remote:false,hands:null,rope:null,rs:0,go:null,goT:0,rest:rnd(6)}}
 function fillSlots(){ent=[];for(let i=0;i<N;i++)ent[i]=i===my?null:(ent[i]||newBot(i));bots=ent.filter(Boolean);setBots()}
 function setBots(){let free=+$('nb').value;for(const b of bots)if(!b.remote){const on=free-->0;if(on&&b.off)Object.assign(b,newBot(b.id));b.off=!on}}
-const pickIt=()=>{it=Array(N).fill(false);const c=[...Array(N).keys()].filter(i=>here(i)&&(net.on||i!==my));if(c.length&&(net.on?c.length>1:true))it[c[Math.floor(rnd(c.length))]]=true;cool=3};
-function spawn(){
+/* Who starts: nobody within 25 m of a player. If everyone is bunched up, whoever is farthest from the middle of the group */
+let played=false;
+function pickIt(P=Array.from({length:N},(_,i)=>posOf(i))){it=Array(N).fill(false);cool=3;const all=[...Array(N).keys()].filter(here);if(all.length<2)return;
+  const D=(i,j)=>len(sub(P[i],P[j])),people=all.filter(i=>i===my||ent[i].remote),bunched=all.every(i=>all.every(j=>D(i,j)<=CFG.safeStart));
+  const c=bunched?[]:all.filter(i=>(net.on||i!==my)&&people.every(h=>h===i||D(i,h)>CFG.safeStart));
+  if(c.length){it[c[Math.floor(rnd(c.length))]]=true;return}
+  const mid=mul(all.reduce((a,i)=>add(a,P[i]),[0,0,0]),1/all.length);it[all.reduce((a,i)=>len(sub(P[i],mid))>len(sub(P[a],mid))?i:a)]=true}
+function spawn(){const P=played&&ent.length===N?Array.from({length:N},(_,i)=>[...posOf(i)]):undefined;RIDE.on=0;RIDE.wait=4;RIDE.stand=0;me.gl=0;
   {const a=MILL.face+Math.PI+[0,.42,-.42,.84,-.84,.21,-.21,.63][my];me.p=[MILL.x+Math.cos(a)*3.4,.8,MILL.z+Math.sin(a)*3.4];me.yaw=Math.atan2(-Math.cos(MILL.face),-Math.sin(MILL.face))}me.v=[0,0,0];me.pitch=0;me.hands.forEach(h=>{h.on=false;h.rope=h.hold=h.p0=null;h.fist=false;h.vel=[];h.pos=handWorld(h)});if(!net.up)props.forEach(o=>{resetProp(o);o.own=0});puffs=[];
-  fillSlots();pickIt();caughtAt=null}
+  fillSlots();pickIt(P);played=true;caughtAt=null}
 /* yetis climb like you do: only on ropes and vines */
 const onRope=(R,s)=>{const x=clamp(s/R.seg,0,R.n-.001),i=x|0;return mix(R.q[i],R.q[i+1],x-i)};
 const flatD=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
 function pickRope(b,tgt,foe,pit){let best=null,bs=1e9;for(const R of ropes){if(areaOf(R.a)!==b.area)continue;const low=R.q[R.n],h=flatD(low,b.p);
     if(low[1]-b.p[1]>1.7||R.a[1]-b.p[1]<1.6||low[1]<b.p[1]-2.5)continue;
-    let c=h;if(!pit){if(tgt){const e=flatD(R.a,tgt);if(R.a[1]<tgt[1]-1.8||e>10)continue;c+=e*1.2}else if(h>11||foe&&flatD(low,foe)<h+1)continue}
+    let c=h;if(!pit){if(tgt){const e=flatD(R.a,tgt);if(b.area===4)c+=Math.max(0,tgt[1]-R.a[1])*.4;else{if(R.a[1]<tgt[1]-1.8||e>10)continue;c+=e*1.2}}else if(h>11||foe&&flatD(low,foe)<h+1)continue}
     if(c<bs){bs=c;best=R}}return best}
 function climbRope(b,dt,dir,tgt){const R=b.rope,sp=(it[b.id]?2.5:2.2)*Math.min(1.2,botSpeed/2.8);b.rs-=sp*dt;b.air=0;b.hang=(b.hang||0)+dt;const p=onRope(R,Math.min(R.l,b.rs+.5));
   b.v=[0,0,0];b.p=resolve(mix(b.p,[p[0]-dir[0]*.22,p[1]-.15,p[2]-dir[2]*.22],1-Math.exp(-dt*12)),.3,-1).p;
   const F=[0,1,0],A=norm([dir[2],0,-dir[0]]),st=b.hang*sp*1.6;b.hands=[0,1].map(i=>({p:onRope(R,Math.max(0,b.rs-.12-.2*Math.sin(st*3.14+i*3.14))),F,A:i?A:mul(A,-1),curl:[1,1,1,1,1],r:-1,s:0}));
   if(b.stun>0||b.hang>R.l/sp+3){letGo(b);return}
-  if(b.rs>.45)return;letGo(b);b.rest=5+rnd(7);const G0=gravAt(b.p);                                        // at the top: hop onto the branch or the solid ground beside it
+  if(b.rs>.45)return;letGo(b);b.rest=it[b.id]&&b.area===4?0:5+rnd(7);const G0=gravAt(b.p);                                        // at the top: hop onto the branch or the solid ground beside it
   if(b.area===1){const X=AREAS[1].x,Z=AREAS[1].z;let to=null;for(let d=1;d<5&&!to;d+=.5){const o=[];for(let i=0;i<16;i++){const a=i*.3927,x=b.p[0]+Math.cos(a)*d,z=b.p[2]+Math.sin(a)*d;if(crackAt(x-X,z-Z).d>.7)o.push([x,z])}if(o.length)to=tgt?o.sort((p,q)=>Math.hypot(p[0]-tgt[0],p[1]-tgt[2])-Math.hypot(q[0]-tgt[0],q[1]-tgt[2]))[0]:o[Math.floor(rnd(o.length))]}
     if(to){const vy=Math.sqrt(2*G0*1.3),T=vy/G0*2;b.v=[(to[0]-b.p[0])/T,vy,(to[1]-b.p[2])/T];b.air=.1;b.t=T;return}}
   b.v=[dir[0]*.5,Math.sqrt(2*G0*1.5),dir[2]*.5];b.air=.1;b.t=.9}
-function letGo(b){b.rope=b.go=null;b.hands=null;b.hang=0;b.rest=2}
+function letGo(b){b.gl=0;b.rope=b.go=null;b.hands=null;b.hang=0;b.rest=2}
 function stepBot(b,id,dt){
   // yetis stay in one map, then follow when every person has left it
   const people=[...Array(N).keys()].filter(i=>i===my||ent[i].remote).map(posOf);
   if(people.some(p=>areaOf(p)===b.area))b.away=0;else if((b.away+=dt)>2.5+id*.6){const a=areaOf(people[Math.floor(rnd(people.length))]),c=AREAS[a];b.area=a;b.away=0;b.v=[0,0,0];letGo(b);
     const o=HOMES.map(([x,z])=>[c.x+x*c.m*.8,(c.y||0)+.6,c.z+z*c.m*.8]).sort((x,y)=>Math.min(...people.map(p=>len(sub(p,y))))-Math.min(...people.map(p=>len(sub(p,x)))));b.p=o[Math.floor(rnd(4))]}
+  if(b.area===4&&b.p[1]<SKY-1){b.p=[b.p[0]+5,SKY+.6,b.p[2]+5];b.v=[0,0,0]}                // fell through the hole while it was open
   const C=AREAS[b.area],isIt=it[id];let dir,tgt=null,foe=null;
   if(isIt){tgt=b.p;let bd=1e9;for(let i=0;i<N;i++)if(!it[i]&&here(i)&&areaOf(posOf(i))===b.area){const d=len(sub(posOf(i),b.p));if(d<bd){bd=d;tgt=posOf(i)}}dir=tgt===b.p?[Math.cos(b.ph),0,Math.sin(b.ph)]:sub(tgt,b.p);b.ph+=rnd(-1,1.3)*dt}
   else{let e=[0,0,1],d=1e9;for(let i=0;i<N;i++)if(it[i]&&here(i)&&areaOf(posOf(i))===b.area){const q=sub(b.p,posOf(i)),l=len(q);if(l<d){d=l;e=q;foe=posOf(i)}}dir=mul(norm([e[0],0,e[2]]),d<14?1:.25);
@@ -643,13 +703,14 @@ function stepBot(b,id,dt){
   if((b.goT-=dt)<0){b.goT=.5+rnd(.3);const near=foe&&len(sub(foe,b.p))<13;b.go=pit||b.rest<0&&(isIt?above:near)?pickRope(b,isIt?tgt:null,foe,pit):null}
   if(b.go){const R=b.go,low=R.q[R.n],h=flatD(low,b.p);dir=norm([low[0]-b.p[0],0,low[2]-b.p[2]]);b.try=(b.try||0)+dt;
     if(h<.95&&b.stun<=0&&!(isIt&&cool>0)){b.rope=R;b.hang=0;b.try=0;let bd=1e9;for(let i=1;i<=R.n;i++){const d=Math.abs(R.q[i][1]-b.p[1]-.4);if(d<bd){bd=d;b.rs=i*R.seg}}return}
-    if(b.try>(pit?14:8)){b.try=0;b.go=null;b.rest=pit?.6:5;b.goT=pit?1.5:.5}}else b.try=0;
+    if(b.try>(pit?14:b.area===4?15:8)){b.try=0;b.go=null;b.rest=pit?.6:5;b.goT=pit?1.5:.5}}else b.try=0;
   if(b.sideT>0){b.sideT-=dt;dir=norm(add(mul(dir,.4),mul([dir[2],0,-dir[0]],b.side)))}
   b.stun-=dt;const frozen=(isIt&&cool>0)||b.stun>0;b.t-=dt;b.leap-=dt;const G0=gravAt(b.p);b.v[1]-=G0*dt;
+  slideOff(b,dt);if(b.area===4){if(b.gl){if(!airBelow(b.p,.7))b.gl=0;else{const k=1-Math.exp(-dt*2);if(inWarm(b.p)&&(!tgt||tgt[1]>b.p[1]-2))b.v[1]+=(9-b.v[1])*k*3;b.v=[b.v[0]+(dir[0]*7-b.v[0])*k,b.v[1]+((tgt&&tgt[1]<b.p[1]-6?-5:-2)-b.v[1])*k*1.6,b.v[2]+(dir[2]*7-b.v[2])*k]}}else if(b.v[1]<-1.6&&(b.glT=(b.glT||0)-dt)<0){b.glT=.15;if(airBelow(b.p,3))b.gl=1}}else b.gl=0;
   const r=resolve(add(b.p,mul(b.v,dt)),.42,b.v[1]>0?-1:1e9),L=C.a-.8;b.p=[clamp(r.p[0],C.x-L,C.x+L),r.p[1],clamp(r.p[2],C.z-L,C.z+L)];b.air+=dt;
   if(r.n){const k=dot(b.v,r.n);if(k<0)b.v=sub(b.v,mul(r.n,k));
     if(r.n[1]>.6){b.air=0;const f=Math.exp(-7*dt);b.v[0]*=f;b.v[2]*=f;
-      if(b.t<=0&&!frozen){const sp=botSpeed*(isIt?1.45:1.32);b.v=[dir[0]*sp,rnd(2.2,2.9),dir[2]*sp];b.t=rnd(.5,.62);
+      if(b.t<=0&&!frozen){const sp=botSpeed*(isIt?1.45:1.32)*(b.area===4?1.4:1);b.v=[dir[0]*sp,rnd(2.2,2.9),dir[2]*sp];b.t=rnd(.5,.62);
         if(tgt){const dy=tgt[1]-b.p[1],h=Math.hypot(tgt[0]-b.p[0],tgt[2]-b.p[2]);
           if(dy>1.2&&dy<4&&h<4.5&&b.leap<0){const vy=Math.sqrt(2*G0*(dy+1)),T=vy/G0*1.3;b.v=[(tgt[0]-b.p[0])/T,vy,(tgt[2]-b.p[2])/T];b.leap=3}}}}
     else if(Math.abs(r.n[1])<.4&&!frozen){                       // a wall: hop over it if it is low, otherwise walk around it. Walls can't be climbed
@@ -701,14 +762,14 @@ async function startCam(){
     vid.srcObject=stream;await vid.play();if(byFrame)vid.requestVideoFrameCallback(onFrame);healCam(stream.getVideoTracks()[0])}
   const q=$('tq').value;
   if(loadedQ!==q){$('calHead').textContent='Loading arm and finger tracking…';$('calMsg').textContent='The first load can take a little while.';
-    stopTrackers();fed=null;if(ECO&&!PHONE&&!soloBad&&window.MediaStreamTrackProcessor)try{const[T,H]=await Promise.all([startSolo(q,APART?'pose':'both'),APART?startSolo(q,'hands').catch(e=>{console.warn('Finger tracking unavailable',e);return null}):null]);TR={solo:T,pose:T,hands:APART?H:T.hands?T:null,hand2:H}}catch(e){console.warn('Shared tracking did not start, using separate trackers',e);soloBad=true}
+    stopTrackers();fed=null;if(ECO&&!PHONE&&!soloBad&&window.MediaStreamTrackProcessor)try{const[T,H]=await Promise.all([startSolo(q,APART?'pose':'both'),APART?startSolo(q,'hands').catch(e=>{console.warn('Finger tracking unavailable',e);return null}):null]);TR={solo:T,pose:T,hands:APART?H:T.hands?T:null,hand2:H,flow:startFlow()}}catch(e){console.warn('Shared tracking did not start, using separate trackers',e);soloBad=true}
     const mk=k=>startWorker(k,q,ECO&&!PHONE?'CPU+':undefined).catch(e=>{console.warn(k,'runs on the main thread:',e);return loadModel(LIB,q,k).then(m=>({k,m,q,busy:false,sent:0,bad:0}))});
     if(!TR)try{const[a,b]=await Promise.all([mk('pose'),mk('hands').catch(e=>{console.error('Finger tracking unavailable',e);return null})]);TR={pose:a,hands:b};if(!PHONE&&!ECO)addFace()}
     catch(e){console.error(e);throw new Error('Arm tracking couldn’t load. It needs internet access, so check your connection and try again.')}
     loadedQ=q}
   try{if(stream)feedSolo()}catch(e){console.warn('Cannot share the webcam with the tracking thread',e);soloBad=true;stopTrackers();return startCam()}
 }
-function stopTrackers(){if(TR)for(const k in TR)TR[k]?.w?.terminate();TR=null;loadedQ=''}
+function stopTrackers(){if(raw)raw.base=raw.flow=null;if(TR)for(const k in TR)TR[k]?.w?.terminate();TR=null;loadedQ=''}
 /* An older version of this game could leave a webcam stuck on a long, very bright exposure, so the picture turned white.
    Webcams remember that, so put it back on automatic. A picture that is almost pure white gets the same treatment */
 async function healCam(tr){const own=stream;
@@ -750,29 +811,63 @@ async function tune(k,T){
 /* On ordinary computers the trackers read the webcam by themselves, so the game never touches those pictures. The body tracker moves your arms,
    so it gets its own thread and never waits. The hand tracker has another, and rests between looks. Tiny computers share one thread */
 function soloLoop(){let run=0,gap=20,hgap=240,cfg,end=0;const M={},wait=ms=>new Promise(r=>setTimeout(r,ms)),med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
-  async function look(k,img,t){const T=M[k];let d;try{d=detect(T.m,img,Math.max(t,T.t+1))}catch(e){img.close();postMessage({err:String(e)});return}img.close();T.t=Math.max(t,T.t+1);d.t=t;d.k=k;d.on=T.on;postMessage(d);
+  async function look(k,img,t,ft){const T=M[k];let d;try{d=detect(T.m,img,Math.max(t,T.t+1))}catch(e){img.close();postMessage({err:String(e)});return}img.close();T.t=Math.max(t,T.t+1);d.t=t;d.ft=ft;d.k=k;d.on=T.on;T.avg=(T.avg||d.ms)*.8+d.ms*.2;d.avg=T.avg;postMessage(d);
     T.ms.push(d.ms);if(T.done||T.ms.length<12)return;const m=med(T.ms.slice(3));T.ms=[];                                     // is the other chip much faster? Only move if it is worth it
-    if(!T.old){if(m<(k==='pose'?75:120)){T.done=true;return}const o=await loadModel(cfg.base,cfg.q,k,'GPU').catch(()=>null);if(!o){T.done=true;return}M[k]={m:o,on:'GPU',ms:[],t:T.t,old:T,was:m}}
-    else if(m>T.was*.6){T.m.close?.();T.old.done=true;T.old.t=T.t;M[k]=T.old}else{T.done=true;T.old.m.close?.();T.old=true}}
-  onmessage=async({data:d})=>{if(d.gap!==undefined){gap=d.gap;hgap=d.hgap;return}
-    if(d.base){cfg=d;const get=async k=>({m:await loadModel(d.base,d.q,k,'CPU+'),on:'CPU',ms:[],t:-1});try{const K=d.ks;if(K!=='hands')M.pose=await get('pose');if(K!=='pose')M.hands=K==='hands'?await get('hands'):await get('hands').catch(()=>null);postMessage({ready:1,hands:!!M.hands})}catch(e){postMessage({fail:String(e)})}return}
+    if(!T.old){if(m<(k==='pose'?75:120)){T.done=true;return}const to=T.on==='GPU'?'CPU':'GPU',o=await loadModel(cfg.base,cfg.q,k,to).catch(()=>null);if(!o){T.done=true;return}M[k]={m:o,on:to,ms:[],t:T.t,old:T,was:m}}
+    else if(m>T.was*.75){T.m.close?.();T.old.done=true;T.old.t=T.t;M[k]=T.old;postMessage({best:M[k].on,k})}else{T.done=true;postMessage({best:T.on,k});T.old.m.close?.();T.old=true}}
+  onmessage=async({data:d})=>{if(d.gap!==undefined){gap=d.gap;hgap=d.hgap;return}if(d.again){for(const k in M){const T=M[k];if(T&&T.old===true)T.old=undefined;if(T){T.done=false;T.ms=[]}}return}
+    if(d.base){cfg=d;const get=async k=>{if(k==='pose'&&d.chip==='GPU')try{return{m:await loadModel(d.base,d.q,k,'GPU'),on:'GPU',ms:[],t:-1}}catch{}return{m:await loadModel(d.base,d.q,k,'CPU+'),on:'CPU',ms:[],t:-1}};try{const K=d.ks;if(K!=='hands')M.pose=await get('pose');if(K!=='pose')M.hands=K==='hands'?await get('hands'):await get('hands').catch(()=>null);postMessage({ready:1,hands:!!M.hands})}catch(e){postMessage({fail:String(e)})}return}
     const me=++run,rd=d.r.getReader();let off=1e18,last=0;
     try{while(me===run){let{value:f,done}=await rd.read();if(done)return;const clock=()=>performance.now()+performance.timeOrigin-d.origin;let now=clock(),ft=f.timestamp/1000;off=Math.min(off+.02,now-ft);
         for(let i=0;i<4&&now-ft-off>45;i++){f.close();({value:f,done}=await rd.read());if(done)return;now=clock();ft=f.timestamp/1000;off=Math.min(off,now-ft)}                      // skip pictures that got old while we were busy
         const t=Math.max(last+1,ft+off);last=t;   // when the picture was really taken
-        const w=f.displayWidth,h=f.displayHeight,hd=M.hands&&now-end>hgap,a=M.pose?await createImageBitmap(f,{resizeWidth:320,resizeHeight:Math.round(320*h/w)}):null,b=hd?await createImageBitmap(f):null;f.close();
-        if(a)await look('pose',a,t);if(b){await look('hands',b,t);end=performance.now()+performance.timeOrigin-d.origin}await wait(M.pose?gap:Math.max(8,hgap-(clock()-end)))}}catch(e){postMessage({err:String(e),dead:me===run})}finally{rd.cancel().catch(()=>{})}}}
+        const w=f.displayWidth,h=f.displayHeight,cam=f.timestamp/1000,hd=M.hands&&now-end>hgap,a=M.pose?await createImageBitmap(f,{resizeWidth:320,resizeHeight:Math.round(320*h/w)}):null,b=hd?await createImageBitmap(f):null;f.close();
+        if(a)await look('pose',a,t,cam);if(b){await look('hands',b,t);end=performance.now()+performance.timeOrigin-d.origin}await wait(M.pose?gap:Math.max(8,hgap-(clock()-end)))}}catch(e){postMessage({err:String(e),dead:me===run})}finally{rd.cancel().catch(()=>{})}}}
+/* Quick eyes: the body tracker needs a moment for every picture, so its answer is always about the past. This thread keeps the last few
+   pictures, small and gray, takes the spot where the body tracker saw each hand, and follows that spot to the newest picture in a few milliseconds */
+function flowLoop(){let run=0;const N=16,H=[];let W=0,Hh=0,BG=null,gapF=50,frames=0,pts=[null,null],id=0,off=1e18;
+  // things that never move (wall, chair) count for little, so the follower sticks to your hand and not to what is behind it
+  function sad(A,B,ax,ay,bx,by,R,st,lim){let s=0,n=0;for(let y=-R;y<=R;y+=st)for(let x=-R;x<=R;x+=st){const q=x*x+y*y;if(q>R*R)continue;const i=(ay+y)*W+ax+x,w=(q<R*R*.3?3:1)*A.m[i];s+=w*Math.abs(A.g[i]-B.g[(by+y)*W+bx+x]);n+=w}return s/n}
+  /* a match only counts if following it backwards leads home again */
+  function follow(A,B,p){const q={...p};if(!step(A,B,q))return false;const w={...q,vx:-q.vx,vy:-q.vy};if(!step(B,A,w)||Math.hypot(w.x-p.x,w.y-p.y)>Math.max(3.5,p.R*.45))return false;Object.assign(p,q);return true}
+  function step(A,B,p){const R=p.R,m=R+2,cl=(v,a,b)=>v<a?a:v>b?b:v,ax=Math.round(p.x),ay=Math.round(p.y);if(ax<m||ay<m||ax>=W-m||ay>=Hh-m)return false;
+    const S=Math.round(cl(R*1.2+Math.hypot(p.vx,p.vy)*.7+gapF*.22,20,58)),jp=S>34?4:3,cx=cl(Math.round(ax+p.vx),m,W-m-1),cy=cl(Math.round(ay+p.vy),m,Hh-m-1);let b=1e9,bx=ax,by=ay,sum=0,n=0;
+    const see=(x,y,st)=>{if(x<m||y<m||x>=W-m||y>=Hh-m)return 1e9;return sad(A,B,ax,ay,x,y,R,st)+Math.hypot(x-cx,y-cy)*.04};
+    for(let y=cy-S;y<=cy+S;y+=jp)for(let x=cx-S;x<=cx+S;x+=jp){const v=see(x,y,3);if(v>1e8)continue;sum+=v;n++;if(v<b){b=v;bx=x;by=y}}if(n<9)return false;const mean=sum/n;
+    b=1e9;const ox=bx,oy=by;for(let y=oy-2;y<=oy+2;y++)for(let x=ox-2;x<=ox+2;x++){const v=see(x,y,2);if(v<b){b=v;bx=x;by=y}}
+    if(b>34||b>mean*.8)return false;                                                                    // no clear match: better to say nothing
+    const l=see(bx-1,by,2),q=see(bx+1,by,2),u=see(bx,by-1,2),d=see(bx,by+1,2),sub=(a,c)=>{const k=a+c-2*b;return k>0&&k<1e8?cl((a-c)/(2*k),-.5,.5):0},nx=bx+sub(l,q)+(p.x-ax),ny=by+sub(u,d)+(p.y-ay);
+    p.vx=nx-p.x;p.vy=ny-p.y;p.x=nx;p.y=ny;return true}
+  const tell=()=>{const h=H[H.length-1];if(h&&(pts[0]||pts[1]))postMessage({flow:1,id,t:h.t,p:pts.map(p=>p&&[(p.x-p.x0)/W,(p.y-p.y0)/Hh,p.t])});pts=pts.map(p=>p&&p.dead?null:p)};
+  const on=(p,a,b)=>{gapF=Math.min(200,b.ft-a.ft);if(p&&!p.dead){if(follow(a,b,p))p.t=b.t;else p.dead=true}return p};                 // lost it: still report how far it got
+  onmessage=async({data:d})=>{
+    if(d.seed){id=d.id;let k=-1,e=30;H.forEach((h,i)=>{const q=Math.abs(h.ft-d.ft);if(q<e){e=q;k=i}});if(k<0){pts=[null,null];return}
+      pts=d.seed.map((q,i)=>{if(!q)return null;const x=q[0]*W,y=q[1]*Hh,o=pts[i];return{x,y,x0:x,y0:y,t:H[k].t,vx:o?o.vx:0,vy:o?o.vy:0,R:Math.round(Math.max(5,Math.min(20,d.size*W)))}});
+      for(;k<H.length-1;k++)pts=pts.map(p=>on(p,H[k],H[k+1]));tell();return}
+    if(!d.r)return;const me=++run,rd=d.r.getReader();let last=0,buf=null;H.length=0;pts=[null,null];
+    try{while(me===run){const{value:f,done}=await rd.read();if(done)return;const now=performance.now()+performance.timeOrigin-d.origin,ft=f.timestamp/1000;off=Math.min(off+.02,now-ft);const t=last=Math.max(last+1,ft+off);
+        const w=f.codedWidth,h=f.codedHeight,fm=f.format||'';if(!/^(I420|NV12|I422|I444|I420A)/.test(fm)){f.close();postMessage({err:'format '+fm,dead:1});return}
+        const z=f.allocationSize();if(!buf||buf.byteLength<z)buf=new Uint8Array(z);const L=await f.copyTo(buf);f.close();const o=L[0].offset,st=L[0].stride,k=Math.max(1,Math.round(w/320)),nw=w/k|0,nh=h/k|0;if(nw!==W||nh!==Hh){W=nw;Hh=nh;H.length=0;pts=[null,null]}
+        const old=H.length>=N?H.shift():null,g=old?.g||new Uint8Array(W*Hh),m=old?.m||new Uint8Array(W*Hh);if(BG?.length!==g.length){BG=new Uint8Array(g.length);frames=0}frames++;for(let y=0,i=0;y<Hh;y++){let a=o+y*k*st,b=a+(k>1?st:0);for(let x=0;x<W;x++,a+=k,b+=k)g[i++]=k>1?(buf[a]+buf[a+1]+buf[b]+buf[b+1])>>2:buf[a]}
+        const p=H[H.length-1];for(let i=0;i<g.length;i++){const e=frames<3?0:g[i]-BG[i];if(frames<3)BG[i]=g[i];else if((i+frames)%3===0)BG[i]+=e>0?1:e<0?-1:0;const a=e<0?-e:e;m[i]=1+(a>30?15:a>>1)}
+        H.push({g,m,ft,t});if(p){pts=pts.map(q=>on(q,p,H[H.length-1]));tell()}}}catch(e){postMessage({err:String(e),dead:me===run})}finally{rd.cancel().catch(()=>{})}}}
+let flowId=0;
+function startFlow(){try{const w=new Worker(URL.createObjectURL(new Blob([`(${flowLoop})()`],{type:'text/javascript'}))),T={k:'flow',w};w.onmessage=({data:d})=>{if(TR?.flow!==T||!stream)return;if(d.err){console.warn('Quick hand following is off:',d.err);w.terminate();TR.flow=null;return}gotFlow(d)};w.onerror=()=>{if(TR?.flow===T)TR.flow=null};return T}catch{return null}}
 let soloBad=false,fed=null,gapNow=8,govT=0,camN=0;
 const APART=(navigator.hardwareConcurrency||4)>=4;
 function startSolo(q,ks){return new Promise((ok,no)=>{const w=new Worker(URL.createObjectURL(new Blob([`${loadModel}\n${detect}\n(${soloLoop})()`],{type:'text/javascript'}))),T={k:'solo',w,q,bad:0},die=e=>{clearTimeout(timer);w.terminate();no(e)},timer=setTimeout(()=>die('timed out'),60000);
   w.onerror=e=>die(e.message||'worker error');w.onmessage=({data:d})=>{if(d.fail)return die(d.fail);clearTimeout(timer);w.onerror=null;T.hands=d.hands;
-    w.onmessage=({data})=>{if(!TR||TR.solo!==T&&TR.hand2!==T||!stream)return;if(data.err){if(data.dead||++T.bad>8){if(ks==='hands'){w.terminate();TR.hands=TR.hand2=null;return}console.warn('Shared tracking stopped, using separate trackers',data.err);soloBad=true;stopTrackers();startCam().catch(e=>{toMenu();$('err').textContent=e.message})}return}T.bad=0;T[data.k+'On']=data.on;got(data.k,data)};ok(T)};
-  w.postMessage({base:LIB,q,ks})})}
-function feedSolo(){if(!TR?.solo||fed===stream)return;fed=stream;camN=0;for(const T of[TR.solo,TR.hand2])if(T){const r=new MediaStreamTrackProcessor({track:stream.getVideoTracks()[0],maxBufferSize:1}).readable;T.w.postMessage({r,origin:performance.timeOrigin},[r])}tellSolo()}
-const tellSolo=()=>{for(const T of[TR.solo,TR.hand2])T?.w.postMessage({gap:Math.min(gapNow,30),hgap:(APART?90:200)+gapNow*4})};      // arms come first: only the hand tracker takes long rests
+    w.onmessage=({data})=>{if(!TR||TR.solo!==T&&TR.hand2!==T||!stream)return;if(data.best){if(data.k==='pose')store('yt_chip',data.best);return}if(data.err){if(data.dead||++T.bad>8){if(ks==='hands'){w.terminate();TR.hands=TR.hand2=null;return}console.warn('Shared tracking stopped, using separate trackers',data.err);soloBad=true;stopTrackers();startCam().catch(e=>{toMenu();$('err').textContent=e.message})}return}T.bad=0;T[data.k+'On']=data.on;if(data.k==='pose')T.info=(data.on==='GPU'?'graphics chip ':'processor ')+Math.round(data.avg)+' ms';got(data.k,data)};ok(T)};
+  w.postMessage({base:LIB,q,ks,chip:store('yt_chip')})})}
+function feedSolo(){if(!TR?.solo||fed===stream)return;fed=stream;camN=0;for(const T of[TR.solo,TR.hand2,TR.flow])if(T){const r=new MediaStreamTrackProcessor({track:stream.getVideoTracks()[0],maxBufferSize:1}).readable;T.w.postMessage({r,origin:performance.timeOrigin},[r])}tellSolo()}
+const tellSolo=()=>{for(const T of[TR.solo,TR.hand2])T?.w.postMessage({gap:Math.min(gapNow,30),hgap:(APART?90:200)+gapNow*4+(starve?450:0)})};      // arms come first: only the hand tracker takes long rests
 /* once a second: give the game more room when it is slow, and track more often when there is room to spare */
-function govern(dt){if(!TR?.solo||!stream||(govT+=dt)<1)return;const st=stream.getVideoTracks()[0].stats,n=st?.totalFrames;if(n){if(camN)cfps=(n-camN)/govT;camN=n}govT=0;
-  const g=gfps<27?Math.min(90,gapNow*1.35+4):gfps>40?Math.max(4,gapNow*.8):gapNow;if(g!==gapNow){gapNow=g;tellSolo()}}
+let starve=store('yt_starve')==='1',starveT=0,redo=0;
+function govern(dt){
+  // the body tracker steers everything, so it must get at least 12 looks a second. If it can't, draw 30 pictures a second and check fingers less often
+  if(TR?.solo&&stream&&fps){const slow=fps<(starve?17:11);starveT=slow!==starve?starveT+dt:0;if(starveT>(starve?12:2)){starve=slow;starveT=0;store('yt_starve',starve?'1':'0');tellSolo();redo=starve?4:0}
+    if(redo>0&&(redo-=dt)<=0&&fps<9)TR.solo.w.postMessage({again:1})}if(!TR?.solo||!stream||(govT+=dt)<1)return;const st=stream.getVideoTracks()[0].stats,n=st?.totalFrames;if(n){if(camN)cfps=(n-camN)/govT;camN=n}govT=0;
+  const g=gfps<(starve?21:27)?Math.min(90,gapNow*1.35+4):gfps>(starve?25:40)?Math.max(4,gapNow*.8):gapNow;if(g!==gapNow){gapNow=g;tellSolo()}}
 async function useMain(T){       // this thread isn't working on this computer: track in the page instead
   if(T.k==='face'){T.w?.terminate();if(TR)TR.face=null;return}
   console.warn('Switching',T.k,'tracking to the main thread');T.w?.terminate();T.w=null;T.m=null;T.busy=false;T.bad=0;
@@ -791,16 +886,17 @@ const ALL=[...Array(21).keys()],fin=[0,1].map(()=>({curl:null,F:null,A:null,age:
 /* one new arm position, measured at time t. Also remembers its speed, so the game can fill in the time between camera frames */
 function sample(i,v,t,rough){
   const first=!raw.t[i],dt=clamp((t-raw.t[i])/1000,.004,.25);if(!first&&t<=raw.t[i])return;
-  if(!first){const g=raw.h[i].map((x,k)=>x+raw.v[i][k]*dt);if(len(sub(v,g))>.4&&++filt.bad[i]<3)return}   // ignore one-frame glitches
+  if(!first){const g=raw.h[i].map((x,k)=>x+raw.v[i][k]*dt);if(len(sub(v,g))>.35+Math.max(0,(t-raw.t[i])/1000-.05)*3.2&&++filt.bad[i]<(t-raw.t[i]>120?2:3))return}   // ignore one-frame glitches
   if(!first)filt.iv[i]+=(dt-filt.iv[i])*.15;filt.bad[i]=0;raw.t[i]=t;{const o=raw.m?.[i]||v,vv=v.map((x,k)=>(x-o[k])/dt);(raw.m??=[])[i]=v;raw.h[i]=v.map((x,k)=>filt.h[i][k].f(x,dt,rough?(k===2?.05:.025)*rough:0));const d=filt.h[i].map(f=>f.d),q=0.6*clamp((len(d)-.15)/.3,0,1)*clamp((len(vv)-.1)/.4,0,1)*clamp((dt-.03)/.03,0,1);raw.v[i]=d.map((x,k)=>x+(vv[k]-x)*q)}   // slow trackers: the last two pictures tell the speed sooner than the smoothed path
-  const R=filt.rz[i];if(R.x!==null){raw.h[i][2]=R.x;raw.v[i][2]=R.v}}
-let lastRes=0,lastGot=0;
-function got(k,d){const asp=vid.videoHeight/vid.videoWidth||.75;FOC=asp>1?.8*asp:.8;if(k==='face')return gotFace(d);if(k==='pose')gotPose(d.L[0]||null,d.W[0]||null,asp,d.t);else gotHands(d.L,d.W,asp,d.t)}
+  const R=filt.rz[i];if(R.x!==null){raw.h[i][2]=R.x;raw.zt=raw.zt||[0,0];raw.zt[i]=R.t;raw.v[i][2]=R.v}}
+let lastRes=0,lastGot=0;const slowEyes=()=>fps>0&&fps<9;
+function got(k,d){const asp=vid.videoHeight/vid.videoWidth||.75;FOC=asp>1?.8*asp:.8;if(k==='face')return gotFace(d);if(k==='pose')gotPose(d.L[0]||null,d.W[0]||null,asp,d.t,d.ft);else gotHands(d.L,d.W,asp,d.t)}
 /* The body tracker knows where your shoulders, elbows and head are, and roughly where your hands are */
-function gotPose(L,W,asp,t){
+function gotPose(L,W,asp,t,ft){
+  const quick=ft!==undefined&&TR?.flow||testFlow;
   const dt=clamp((t-(lastRes||t-33))/1000,.004,.25);lastRes=t;filt.ivp+=(dt-filt.ivp)*.15;{const n=performance.now(),g=clamp((n-(lastGot||n-33))/1000,.004,1);lastGot=n;fps=fps?fps+(1/g-fps)*.08:1/g}
   lm=L;wl=W;if(!L||!W){seen=[0,0];return}
-  if(!raw)raw={h:[0,0],v:[[0,0,0],[0,0,0]],t:[0,0],rough:[null,null],dist:[null,null]};
+  if(!raw)raw={h:[0,0],v:[[0,0,0],[0,0,0]],t:[0,0],rough:[null,null],dist:[null,null]};if(quick){flowId++;raw.base=[null,null]}
   const zb=clamp(place(L,W,[11,12,7,8],asp).z-(W[11].z-W[12].z)/2,.25,4),ze=filt.z===null?0:zb-filt.z;filt.z=filt.z===null?zb:filt.z+clamp(Math.sign(ze)*Math.max(0,Math.abs(ze)-.015)*(1-Math.exp(-dt*1.6)),-.5*dt,.5*dt);
   const Z=filt.z,k=1-Math.exp(-dt*14),S=[((L[11].x+L[12].x)/2-.5)*Z/FOC,((L[11].y+L[12].y)/2-.5)*asp*Z/FOC,Z];raw.S=raw.S?mix(raw.S,S,k):S;
   const mid=q=>(W[11][q]+W[12][q])/2;
@@ -809,7 +905,12 @@ function gotPose(L,W,asp,t){
     const clear=(q.visibility??1)>.55&&inFrame;raw.sure=raw.sure||[-1e9,-1e9];if(clear)raw.sure[i]=t;
     seen[i]=t-fin[i].t<(TR?.solo?1100:Math.max(250,Math.min(900,2600/(hfps||10))))||((q.visibility??1)>.35&&inFrame)?1:0;      // a slow hand tracker still counts between its looks
     const el=L[i?14:13],guess=q.y>-.4&&q.y<2.4&&q.x>-.6&&q.x<1.6&&el.y<1.35;if(guess)filt.gt2=t;raw.ok=raw.ok||[0,0];raw.ok[i]=seen[i]||guess?1:0;
-    if(!fresh&&(raw.ok[i]||!raw.t[i])){const v=filt.bias[i]?add(raw.rough[i],filt.bias[i]):raw.rough[i];filt.rz[i].put(v[2],clear?.075:.11,t);sample(i,v,t,clear?0.35:1);setDist(i,Z-filt.rz[i].x,dt)}}
+    if(!fresh&&(raw.ok[i]||!raw.t[i])){const v=filt.bias[i]?add(raw.rough[i],filt.bias[i]):raw.rough[i];filt.rz[i].put(v[2],clear?.075:.11,t);
+      const F=(raw.flow??=[{t:-1e9,h:[],bad:0},{t:-1e9,h:[],bad:0}])[i];if(quick&&inFrame&&clear)raw.base[i]={v,x:(q.x*2+L[i?20:19].x)/3,y:(q.y*2+L[i?20:19].y)/3};
+      // was the quick follower right about this moment? If not, stop trusting it for a while
+      const g=F.h.length?F.h.reduce((a,b)=>Math.abs(b[0]-t)<Math.abs(a[0]-t)?b:a):null;if(g&&Math.abs(g[0]-t)<30&&t-F.t<200){const dx=g[1][0]-v[0],dy=g[1][1]-v[1],e=Math.hypot(dx,dy),k=clamp(0.3+(e-.03)*9,0.3,.9);F.c=[dx*(1-k),dy*(1-k)]}else F.c=null;      // blend small corrections in, so the hand doesn't twitch with every answer
+      if(g&&Math.abs(g[0]-t)<30&&g[2]>.03){const e=Math.hypot(g[1][0]-v[0],g[1][1]-v[1]);F.bad=e>.13?F.bad+1:Math.max(0,F.bad-.5);if(F.bad>=2){F.off=t+700;F.bad=0;F.t=-1e9;raw.t[i]=Math.min(raw.t[i],t-20)}}
+      if(!(quick&&t-F.t<120&&F.t>=t-5&&!(F.off>t)))sample(i,v,t,clear?0.35:1);setDist(i,Z-filt.rz[i].x,dt)}}
   const ex=(L[7].x+L[8].x)/2,ey=(L[7].y+L[8].y)/2,ed=Math.max(.01,Math.hypot(L[7].x-L[8].x,(L[7].y-L[8].y)*asp));
   raw.e=[0,1].map(i=>{const e=W[i?14:13],s=W[i?12:11];return[-(e.x-s.x),-(e.y-s.y),-(e.z-s.z)]});       // elbow, from its shoulder
   // chest: which shoulder is closer. Averaged over a moment, so swinging your arms doesn't count as turning
@@ -818,7 +919,12 @@ function gotPose(L,W,asp,t){
   const off=(a,b,k)=>{const cx=(L[a].x+L[b].x)/2,w=Math.max(.008,Math.hypot(L[a].x-L[b].x,(L[a].y-L[b].y)*asp));return Math.atan(-(L[0].x-cx)/w*k)};
   const spin=Math.atan2(W[8].z-W[7].z,Math.max(.03,Math.abs(W[7].x-W[8].x)));
   raw.py=off(7,8,1.25)*.5+off(2,5,.62)*.25+spin*.25;raw.pp=-Math.atan((L[0].y-ey)*asp/ed);
+  if(quick&&raw.base){const B=raw.base;if(TR?.flow)TR.flow.w.postMessage({seed:B.map(b=>b&&[b.x,b.y]),ft,id:flowId,size:clamp(Math.hypot(L[11].x-L[12].x,(L[11].y-L[12].y)*asp)*.18,.028,.06)})}
   if(t-filt.ft>260)aim(raw.py+filt.yb,raw.pp+filt.pb,t)}
+let testFlow=false;
+/* how far each hand has moved in the picture since the body tracker's last answer */
+function gotFlow(d){if(!raw?.base||d.id!==flowId||filt.z===null)return;const asp=testFlow?.75:vid.videoHeight/vid.videoWidth||.75;for(let i=0;i<2;i++){const b=raw.base[i],p=d.p[i],F=raw.flow?.[i];if(!b||!p||!F||F.off>d.t)continue;const t=p[2]??d.t;if(t<=raw.t[i])continue;
+    const z=clamp(filt.z-b.v[2],.2,4),v=[b.v[0]-p[0]*z/FOC,b.v[1]-p[1]*asp*z/FOC,b.v[2]];const far=Math.hypot(v[0]-b.v[0],v[1]-b.v[1]);if(F.c){v[0]+=F.c[0];v[1]+=F.c[1];F.c=[F.c[0]*0.9,F.c[1]*0.9]}F.t=t;F.h.push([t,v,far]);if(F.h.length>30)F.h.shift();sample(i,v,t,.35)}}
 let lastAim=0;
 function aim(y,p,t){const dt=clamp((t-lastAim)/1000,.004,.25);if(t<=lastAim)return;lastAim=t;filt.ivf+=(dt-filt.ivf)*.15;
   if(raw.yaw!==undefined&&Math.abs(y-raw.yaw)>.7&&++filt.jumpy<3)return;filt.jumpy=0;raw.yaw=filt.yaw.f(y,dt);raw.pit=filt.pit.f(p,dt)}           // ignore one-frame jumps
@@ -848,7 +954,7 @@ let frameNo=0,frameT=0;const byFrame='requestVideoFrameCallback'in HTMLVideoElem
 function onFrame(now,m){frameNo++;if(!camN&&lastF&&now>lastF){const f=1000/(now-lastF);cfps=cfps?cfps+(f-cfps)*.05:f}lastF=now;const c=m.captureTime;frameT=c&&now-c>0&&now-c<700?c:now;if(stream)vid.requestVideoFrameCallback(onFrame);pump()}   // runs once per real camera frame, with the moment it was taken
 function track(now){NOW=now;if(!byFrame&&vid.currentTime!==lastVT){lastVT=vid.currentTime;frameNo++;frameT=now}pump()}
 function pump(){const t=performance.now();if(!frameNo||!TR||!stream||vid.readyState<2)return;
-  for(const k in TR){const T=TR[k];if(!T||k==='tried'||T===TR.solo||T===TR.hand2||T.vt===frameNo)continue;const ft=T.ft=Math.max(frameT,(T.ft||0)+1);
+  for(const k in TR){const T=TR[k];if(!T||k==='tried'||T===TR.solo||T===TR.hand2||T===TR.flow||T.vt===frameNo)continue;const ft=T.ft=Math.max(frameT,(T.ft||0)+1);
     if(T.busy){if(t-T.sent>5000)useMain(T);continue}
     if(k==='face'&&(t-T.sent<60||(hfps&&hfps<16)||fps<18))continue;                     // the head is a bonus: it steps back when the computer is busy
     if(k==='hands'&&t-T.sent<Math.min(400,Math.max(55,(T.cost||0)*(slowT>.3?2.4:1.7))))continue;      // the body tracker moves your arms, so it goes first. A slow hand tracker rests between looks
@@ -871,13 +977,15 @@ function applyCam(dt){
   const dv=[0,1].map(i=>raw.v[i][1]),dy=[0,1].map(i=>raw.h[i][1]-cal.h[i][1]-floorFix);me.shove=Math.max(0,(me.shove||0)-dt);
   me.peak=[0,1].map(i=>dv[i]>-.25?dy[i]:Math.max(me.peak?.[i]??dy[i],dy[i]));                              // where this downward move started
   me.clk=(me.clk||0)+dt;const both=(dv[0]+dv[1])/2;if(both>-.08)me.armed=true;if(both<-.35&&me.armed){me.armed=false;me.gap=me.clk-(me.lastDown??-9);me.lastDown=me.clk}
-  const need=CFG.jumpAt*(me.gap<1.15?1.9:1);                                                          // in the middle of steady pumping it takes a much sharper shove
+  const need=CFG.jumpAt*(slowEyes()?(me.gap<2.3||me.run?2.6:1.15):me.gap<1.15?1.9:1);                                                          // in the middle of steady pumping it takes a much sharper shove
   me.fast=me.fast||[-9,-9];const drop=i=>me.peak[i]-dy[i];
   for(let i=0;i<2;i++)if(dv[i]<-need&&drop(i)>.05)me.fast[i]=me.clk;                                      // cameras lose a hand now and then, so the two hands may be a moment apart
   const one=[0,1].some(i=>me.clk-me.fast[i]<.02&&me.clk-me.fast[1-i]<.2),solo=[0,1].some(i=>dv[i]<-need*1.25&&drop(i)>.08&&NOW-raw.t[1-i]>110&&dv[1-i]<-.2);
-  if((one||solo)&&!me.jumped){me.shove=.42;me.jumped=true}if(both>-.1)me.jumped=false;
+  // pumping both arms over and over is running. For another jump, let your hands pause for a moment first
+  me.pause=Math.abs(dv[0])<.3&&Math.abs(dv[1])<.3?(me.pause||0)+dt:0;if(slowEyes()?me.pause>0.3&&!me.run&&(me.beat||0)<0.3:me.pause>.16)me.fresh=me.clk;if(me.fresh&&slowEyes()&&me.clk-me.fresh>.7)me.fresh=0;
+  if((one||solo)&&!me.jumped){me.jumped=true;if(slowEyes()?me.fresh&&me.clk-(me.lastJump??-9)>1.2:me.clk-(me.lastJump??-9)>(me.fresh?.5:1.35)){me.shove=.42;me.lastJump=me.clk}me.fresh=0}if(both>-.1)me.jumped=false;
   me.arm=[0,1].map(i=>[dy[i],raw.h[i][2]]);
-  for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*0.4,.012,.06),mv=filt.mv[i]+=(clamp((len(raw.v[i])-0.14)/0.3,0,1)-filt.mv[i])*(1-Math.exp(-dt*(len(raw.v[i])>0.14+0.3?40:9))),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,0.28)+T,0.34)*CFG.lead*mv,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*ah,-.26,.26),T*SM1*0.7,(0.006+.06*SMO)*(k===2?1.25:1)+0.05*(1-mv),dt));      // calm when still, ahead of the camera delay when moving   // where the hand is now, not where the camera last saw it
+  for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*0.4,.012,.06),mv=filt.mv[i]+=(clamp((len(raw.v[i])-0.14)/0.3,0,1)-filt.mv[i])*(1-Math.exp(-dt*(len(raw.v[i])>0.14+0.3?40:9))),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,0.28)+T,0.34)*CFG.lead*mv,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*(k===2&&raw.zt?Math.min((NOW-raw.zt[i])/1000+T+.09,.42)*CFG.lead*mv*clamp((Math.abs(raw.v[i][2])-.15)/.25,0,1):ah),-.3,.3),T*SM1*0.7,(0.006+.06*SMO)*(k===2?1.25:1)+0.05*(1-mv),dt));      // calm when still, ahead of the camera delay when moving   // where the hand is now, not where the camera last saw it
     h.lost=seen[i]||raw.ok?.[i]?0:(h.lost||0)+dt;const down=r[1]-c[1]-floorFix;h.dn=down;
     if(h.lost>.5)h.want=[i?.45:-.45,-.35,.4];                  // really can't tell where this arm is: relax it
     else if(!h.lost)h.want=[clamp(r[0]*g*.9,-far,far),clamp(CFG.floorAt+down*g*(down<0?1.2:1),me.shove>0?-1.15:CFG.floorAt-.13,far),clamp(.62+slack(i,r[2]-c[2],dt)*g,-.35,far+.2)]}
@@ -961,7 +1069,7 @@ try{localStorage.removeItem('yt_cos')}catch{}
 /* ================= ONLINE ROOMS =================
    No game server: the host's browser runs the yetis, tags and clock, and everyone connects straight to it.
    PeerJS's free public service is only used to introduce the browsers to each other. */
-const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',PRE='yetitag-v6-';
+const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',PRE='yetitag-v8-';
 const q3=v=>v.map(x=>Math.round(x*1000)/1000), ok3=v=>Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<300);
 const cleanName=n=>String(n||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,12)||'Yeti';
 const net={on:false,up:null,peer:null,code:'',conns:new Map(),roster:[],round:0,calls:new Map(),
@@ -1002,8 +1110,8 @@ function inProp(a,from){const o=props[a?.[0]];if(!o||!ok3(a[2])||!ok3(a[3])||!ok
 const puffAt=p=>{for(let i=0;i<10;i++)puffs.push({p:[...p],v:[rnd(-2.5,2.5),rnd(.5,3.5),rnd(-2.5,2.5)],t:.6})};
 function own(i,s){const o=props[i];if(!o||!(s>=0&&s<N))return;for(const h of me.hands)if(h.hold===o&&s!==my)h.hold=null;o.own=s;o.tp=null;o.sleep=false}
 const outHands=()=>me.hands.map((h,i)=>{const b=handAxes(h,i);return[q3(hp(h)),q3(b.F),q3(b.A),h.curl.map(c=>Math.round(c*50)/50),h.rope?h.rope.i:-1,h.rope?+h.rs.toFixed(2):0]});
-const bodyTurn=()=>[+(me.torso||0).toFixed(2),+(me.head||0).toFixed(2)];
-function inBody(b,p,y,h,hb){if(!ok3(p)||!Number.isFinite(y))return;if(Array.isArray(hb)&&hb.every(Number.isFinite)){b.ty2=clamp(hb[0]||0,-1,1);b.hy=clamp(hb[1]||0,-1.4,1.4)}b.tp=p;b.ty=y;
+const bodyTurn=()=>[+(me.torso||0).toFixed(2),+(me.head||0).toFixed(2),me.gl?1:0];
+function inBody(b,p,y,h,hb){if(!ok3(p)||!Number.isFinite(y))return;if(Array.isArray(hb)&&hb.every(Number.isFinite)){b.ty2=clamp(hb[0]||0,-1,1);b.hy=clamp(hb[1]||0,-1.4,1.4);b.gl=hb[2]?1:0}b.tp=p;b.ty=y;
   if(Array.isArray(h)&&h.length===2&&h.every(q=>ok3(q[0])&&ok3(q[1])&&ok3(q[2])&&Array.isArray(q[3])&&q[3].length===5&&q[3].every(Number.isFinite))){
     const H=h.map(q=>({tp:q[0],F:norm(q[1]),A:norm(q[2]),curl:q[3].map(c=>clamp(c,0,1)),r:Number.isInteger(q[4])&&q[4]<ropes.length?q[4]:-1,s:clamp(+q[5]||0,0,20)}));b.hands=H.map((q,i)=>({...q,p:b.hands?b.hands[i].p:q.tp}))}else b.hands=null}
 function fromClient(c,m){                                             // host side
@@ -1030,7 +1138,7 @@ function netTick(dt){
   
   if(net.up)net.send({t:'s',p:q3(me.p),y:+me.yaw.toFixed(3),h:outHands(),b:bodyTurn(),pr:props.filter(o=>o.own===my&&mine(o)).map(outProp)});
   else if(net.conns.size){const e=[[0,q3(me.p),+me.yaw.toFixed(3),0,outHands(),bodyTurn()]];
-    for(const b of bots)if(!b.off)e.push([b.id,q3(b.p),+b.yaw.toFixed(3),(b.stun>0?1:0)|(b.air>.05?2:0),b.hands?b.hands.map(h=>[q3(h.p),q3(h.F),q3(h.A),h.curl,h.r,h.s]):0,[b.ty2||0,b.hy||0]]);
+    for(const b of bots)if(!b.off)e.push([b.id,q3(b.p),+b.yaw.toFixed(3),(b.stun>0?1:0)|(b.air>.05?2:0),b.hands?b.hands.map(h=>[q3(h.p),q3(h.F),q3(h.A),h.curl,h.r,h.s]):0,[b.ty2||0,b.hy||0,b.gl?1:0]]);
     const m={t:'w',i:it.reduce((a,x,i)=>a|(x?1<<i:0),0),l:+left.toFixed(2),g:gm,r:net.round,w:net.last||'',e,pr:props.filter(mine).map(outProp)};
     for(const c of net.conns.values())if(c.open&&!(c.dataChannel?.bufferedAmount>150000))c.send(m)}}
 const newRoundText=w=>{toast(w||'New round!');tagsOnMe=0;caughtAt=null};
@@ -1102,7 +1210,7 @@ const MS={};for(const k in GL2){const m=MS[k]=mesh(GL2[k].flat(),6);m.b=gl.creat
 /* the maps are cut into blocks, so blocks you can't see are never drawn */
 function blocks(a,where){const C=new Map(),S=12;for(let i=0;i<a.length;i+=27){const p=[0,9,18].map(k=>[a[i+k],a[i+k+1],a[i+k+2]]),n=cross(sub(p[1],p[0]),sub(p[2],p[0]));if(dot(n,n)<1e-14)continue;
     const k=Math.floor((p[0][0]+p[1][0]+p[2][0])/3/S)+','+Math.floor((p[0][2]+p[1][2]+p[2][2])/3/S)+','+(where?where(mul(add(add(p[0],p[1]),p[2]),1/3)):4),ar=+k.split(',')[2];let c=C.get(k);if(!c)C.set(k,c={a:ar,t:[],lo:[1e9,1e9,1e9],hi:[-1e9,-1e9,-1e9]});c.t.push(i);for(const q of p)for(let j=0;j<3;j++){c.lo[j]=Math.min(c.lo[j],q[j]);c.hi[j]=Math.max(c.hi[j],q[j])}}
-  let n=0;for(const c of C.values())n+=c.t.length;const d=new Float32Array(n*27),L=[];let o=0;for(const c of C.values()){const f=o/9;for(const i of c.t)for(let j=0;j<27;j++)d[o++]=a[i+j];L.push({a:c.a,f,n:o/9-f,lo:c.lo,hi:c.hi,d:0})}
+  let n=0;for(const c of C.values())n+=c.t.length;const d=new Float32Array(n*27),L=[];let o=0;for(const c of C.values()){const f=o/9;for(const i of c.t)for(let j=0;j<27;j++)d[o++]=a[i+j];L.push({a:c.a>19?c.a-20:c.a,rim:c.a>19,f,n:o/9-f,lo:c.lo,hi:c.hi,d:0})}
   const m=mesh(d,9);m.L=L;return m}
 function inView(V,c){for(let k=0;k<3;k++)for(const s of[1,-1]){let v=V[15]+s*V[12+k];for(let j=0;j<3;j++){const g=V[j*4+3]+s*V[j*4+k];v+=g*(g>0?c.hi[j]:c.lo[j])}if(v<0)return false}return true}
 /* Hidden behind something? The graphics chip checks an invisible box around each block and yeti against the finished picture.
@@ -1122,15 +1230,17 @@ function askHidden(V){if(!occL.length)return;gl.useProgram(D.p);gl.uniformMatrix
 function wholeIn(V,c){for(let k=0;k<2;k++)for(const s of[1,-1]){let v=V[15]+s*V[12+k];for(let j=0;j<3;j++){const g=V[j*4+3]+s*V[j*4+k];v+=g*(g>0?c.lo[j]:c.hi[j])}if(v<0)return false}return true}
 function yetiHid(b){const o=b.oc??={},p=b.p;return hidden(o,[p[0]-1.2,p[1]-1.6,p[2]-1.6],[p[0]+2.2,p[1]+1.6,p[2]+1.2],false)}               // roomy enough for its shadow too
 function drawMap(m,V,eye){for(let i=0;i<4;i++)gl.vertexAttrib4f(3+i,i===0?1:0,i===1?1:0,i===2?1:0,i===3?1:0);gl.vertexAttrib4f(7,1,1,1,0);gl.bindVertexArray(m.v);
-  const L=m.L.filter(c=>(!eye||m===CLOUDS||SHOW.has(c.a))&&inView(V,c)&&!(eye&&hidden(c,c.lo,c.hi,occT!==1||wholeIn(V,c))));if(eye){for(const c of L){c.d=0;for(let j=0;j<3;j++)c.d+=Math.max(c.lo[j]-eye[j],0,eye[j]-c.hi[j])**2}L.sort((a,b)=>a.d-b.d)}for(const c of L)gl.drawArrays(gl.TRIANGLES,c.f,c.n)}   // nearest first, so hidden pixels are skipped
-const WORLD=blocks(stat,placeOf),CLOUDS=blocks(HIGH);
+  const L=m.L.filter(c=>(eye||!c.rim)&&(!eye||m===CLOUDS||SHOW.has(c.a))&&inView(V,c)&&!(eye&&hidden(c,c.lo,c.hi,occT!==1||wholeIn(V,c))));if(eye){for(const c of L){c.d=0;for(let j=0;j<3;j++)c.d+=Math.max(c.lo[j]-eye[j],0,eye[j]-c.hi[j])**2}L.sort((a,b)=>a.d-b.d)}for(const c of L)gl.drawArrays(gl.TRIANGLES,c.f,c.n)}   // nearest first, so hidden pixels are skipped
+// the tall upper walls are marked (+20) so they don't throw the whole map into shadow
+const rim=(p,a)=>{const A=AREAS[a];return p[1]-(A.y||0)>[9.5,17,9.5,9.5,8][a]&&Math.max(Math.abs(p[0]-A.x),Math.abs(p[2]-A.z))>A.a-3.2};
+const WORLD=blocks(stat,p=>{const a=placeOf(p);return a<4&&rim(p,a)?a+20:a}),CLOUDS=blocks(HIGH,p=>rim(p,4)?24:4);
 const SM=PHONE||low?1024:2048,stex=gl.createTexture(),sfb=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,stex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SM,SM);
 for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
 gl.bindFramebuffer(gl.FRAMEBUFFER,sfb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,stex,0);gl.drawBuffers([gl.NONE]);
 /* the scenery's shadows never move, so they are drawn once, kept, and copied each frame */
 const kfb=gl.createFramebuffer(),krb=gl.createRenderbuffer();let kept='';gl.bindRenderbuffer(gl.RENDERBUFFER,krb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,SM,SM);gl.bindFramebuffer(gl.FRAMEBUFFER,kfb);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,krb);gl.drawBuffers([gl.NONE]);
 const LX=norm(cross([0,1,0],SUN)),LY=cross(SUN,LX);
-function lightView(p){const a=AREAS[areaOf(p)],c=a.a>30?[p[0],Math.min(0,p[1]),p[2]]:[a.x,a.y||0,a.z],T=72/SM*(SM>>5),q=add(add(mul(LX,Math.round(dot(c,LX)/T)*T),mul(LY,Math.round(dot(c,LY)/T)*T)),mul(SUN,Math.round(dot(c,SUN)/4)*4));return mm(ortho(36,1,130),look(add(q,mul(SUN,62)),mul(SUN,-1),[0,1,0]))}
+function lightView(p){const a=AREAS[areaOf(p)],c=a.a>30?[p[0],a.y?p[1]:Math.min(0,p[1]),p[2]]:[a.x,a.y||0,a.z],T=72/SM*(SM>>5),q=add(add(mul(LX,Math.round(dot(c,LX)/T)*T),mul(LY,Math.round(dot(c,LY)/T)*T)),mul(SUN,Math.round(dot(c,SUN)/4)*4));return mm(ortho(36,1,130),look(add(q,mul(SUN,62)),mul(SUN,-1),[0,1,0]))}
 /* every moving thing of one shape is drawn in a single call */
 let CAM=null,LOD=1;                                                          // where the picture is taken from: position, direction, cosine and sine of the widest angle
 const vis=(p,r,near=7)=>{if(!CAM)return true;const d=sub(p,CAM.p),l=len(d);if(l<near+r)return true;const a=dot(d,CAM.f)/l,s=r/l;return a>CAM.c*Math.sqrt(1-s*s)-CAM.s*s};
@@ -1141,17 +1251,17 @@ const put=(g,m,c,e=0)=>{
   const q=MS[g];if(q.c>=4096)return;const o=q.c++*20;q.d.set(m,o);q.d[o+16]=c[0];q.d[o+17]=c[1];q.d[o+18]=c[2];q.d[o+19]=e};
 const RES=GFX==='nice'?[1,.7]:GFX==='fast'?[.6,.35]:[1,.4];let env=null,resK=clamp(+(GFX==='auto'&&store('yt_res'))||1,...RES.slice().reverse()),hardT=0,slowT=0,needT=0,camT=0,lastV=null;
 function mixEnv(p,k){const e=AREAS[areaOf(p)].env;if(!env)env=structuredClone(e);for(const n in e)env[n]=env[n].map((x,i)=>x+(e[n][i]-x)*k);
-  const w=state==='menu'?0:clamp((p[1]-20)/10,0,1)*clamp((SKY+.6-p[1])/3,0,1);if(w>0){env.fog=mix(env.fog,[.86,.91,1],w);env.o=[env.o[0]+(.5-env.o[0])*w,...env.o.slice(1)]}}      // a white-out hides the swap between forest and clouds
+  const w=state==='menu'||areaOf(p)%4?0:clamp((p[1]-20)/10,0,1)*(p[1]>36&&!RIDE.on?0:clamp((SKY+.6-p[1])/3,0,1));if(w>0){env.fog=mix(env.fog,[.86,.91,1],w);env.o=[env.o[0]+(.5-env.o[0])*w,...env.o.slice(1)]}}      // a white-out hides the swap between forest and clouds
 function autoRes(dt){const[top,min]=RES,less=()=>{resK=Math.max(min,resK*.85);if(GFX==='auto')store('yt_res',resK.toFixed(2))};if(state==='menu')return;
   // tracking shares the graphics chip, so if the body tracker falls behind the camera, the picture gives way
-  if(mode==='cam'&&state==='play'&&!TR?.solo&&fps&&cfps>22&&fps<cfps*.65){if((needT+=dt)>1.5&&resK>min){less();needT=0}}else needT=0;
-  slowT+=((dt>.0205?1:-.35)-slowT)*dt;if(slowT>.45&&resK>min){less();slowT=0}else if(slowT<-.33&&!needT&&resK<top){resK=Math.min(top,resK*1.04);slowT=-.1;if(GFX==='auto')store('yt_res',resK.toFixed(2))}
+  if(mode==='cam'&&state==='play'&&!TR?.solo&&fps&&cfps>22&&fps<cfps*.65){if((needT+=dt)>1.5&&resK>min){less();needT=0}}else if(!(starve&&mode==='cam'))needT=0;else if((needT+=dt)>3&&fps<9&&resK>min){less();needT=0}
+  slowT+=((dt>(starve&&mode==='cam'?.045:.0205)?1:-.35)-slowT)*dt;if(slowT>.45&&resK>min){less();slowT=0}else if(slowT<-.33&&!needT&&resK<top){resK=Math.min(top,resK*1.04);slowT=-.1;if(GFX==='auto')store('yt_res',resK.toFixed(2))}
   if(GFX==='auto'&&!tiny){hardT=resK<.6&&slowT>.3?hardT+dt:0;if(hardT>1.5){tiny=true;kept='';store('yt_low','2')}}}
 const SCARF=[[.9,.25,.3],[.95,.75,.2],[.2,.55,.9],[.95,.5,.2],[.55,.3,.8],[.2,.7,.6],[.95,.45,.7],[.9,.9,.95]];
 /* fur: rings of soft tufts that hang and overlap. [height, ring radius x, ring radius z, tuft length, tuft width, how many, lean outwards] */
 const FUR=[[.31,.3,.26,.2,.085,11,.5],[.16,.385,.33,.22,.1,13,.42],[-.02,.42,.36,.22,.105,14,.3],[-.2,.36,.31,.2,.1,12,.16]],
   MANE=[[.86,.12,.12,.13,.06,6,1.1],[.7,.27,.25,.14,.07,10,.7],[.52,.32,.29,.16,.075,11,.5],[.36,.29,.26,.17,.08,10,.3]];
-function yeti(b,id,t){
+function yeti(b,id,t){if(b.gl)kite(add(b.p,[0,1.05,0]),b.yaw,b.col,t+id);
   const hot=it[id],c=hot?[1,.38,.2]:b.col,e=hot?.3+.12*Math.sin(t*8):0,f=fwd(b.yaw),r=right(b.yaw),far=len(sub(b.p,me.p)),near=far<(tiny?6:low?11:17),close=far<(tiny?3:low?6:9);
   b.hs=(b.hs||0)+((b.hy||0)-(b.hs||0))*.2;b.tw=(b.tw||0)+((b.ty2||0)-(b.tw||0))*.2;const HY=b.yaw-b.hs,hf=fwd(HY),hr=right(HY);     // head turns by itself
   const by=b.remote?b.p[1]-.2:b.p[1],bp=[b.p[0],by,b.p[2]],sw=b.air>.05?Math.min(1,b.air*4):0,br=Math.sin(t*2.1+id)*.012;          // br = breathing
@@ -1214,11 +1324,17 @@ function arms(){const hot=it[my]&&state==='play',c=hot?[1,.45,.25]:skin,e=hot?.1
   for(let k=0;k<12;k++){const a=k/12*6.283,q=(k+1)/12*6.283;put('cyl',limb(B(Math.sin(a)*.25,-.245-Math.cos(a)*.03,-.17+Math.cos(a)*.2),B(Math.sin(q)*.25,-.245-Math.cos(q)*.03,-.17+Math.cos(q)*.2),.055),k%2?sc:mul(sc,.86),e)}}
   me.hands.forEach((h,i)=>{const p=hp(h),s=i?1:-1,b=handAxes(h,i),sh=add(me.p,toWorld([s*.35,-.27,-.1])),wr=sub(p,mul(b.F,.085));
     const el0=elbow(sh,wr,toWorld(h.pole&&mode==='cam'?[h.pole[0]+s*.35,h.pole[1]*.5,h.pole[2]*.5]:[s*.9,-.2,-.1]),.5);
-    const el=resolve(sweep(me.p,el0).p,.11,me.p[1]).p;
+    const lift=clamp((h.off[1]-.15)/.5,0,1);if(lift>0){const o=toWorld([s*.34*lift,-.16*lift,.1*lift]);for(let k=0;k<3;k++){sh[k]+=o[k];el0[k]+=o[k]*.9}}const el=resolve(sweep(me.p,el0).p,.11,me.p[1]).p;
     furArm(sh,el,wr,c,mid,e,true,.84,performance.now()/1000);drawHand(p,b,h.curl,paw,e*.6,1.08)})}
-function scenery(t,eye){
+/* a patchwork kite with a wooden bar */
+function kite(p,yaw,c,t,e=0){const f=fwd(yaw),r=right(yaw),P=(x,y,z)=>[p[0]+r[0]*x+f[0]*z,p[1]+y,p[2]+r[2]*x+f[2]*z],Q=[c,[.97,.93,.84],mix(c,[1,.85,.45],.6)],w=Math.sin(t*7)*.03;
+  for(const s of[-1,1])for(let i=0;i<3;i++)for(let j=0;j<2;j++){const x=.28+i*.5,y=.52-i*i*.06+w*i,z=.32-j*.46-i*.1,n=norm(add([0,1,0],mul(r,s*(.12+i*.2)))),X=norm(flat(r,n));put('box',axes(P(s*x,y,z),X,n,cross(X,n),[.5,.035,.46]),Q[(i+j)%3],e)}
+  put('cyl',limb(P(0,.56,.7),P(0,.5,-.75),.03),[.55,.4,.3]);put('cyl',limb(P(-.55,-.02,.25),P(.55,-.02,.25),.028),[.55,.4,.3]);for(const s of[-1,1])put('cyl',limb(P(s*.5,0,.25),P(s*.75,.48,.1),.012),[.9,.86,.8])
+  for(let i=0;i<4;i++)put('box',trs(P(Math.sin(t*5+i)*.06,.42-i*.05,-.9-i*.2),yaw+i,[.12,.1,.05]),Q[i%3],e)}
+function scenery(t,eye){if(me.gl&&state!=='menu')kite(add(me.p,add(mul(fwd(me.yaw),.95),[0,.42,0])),me.yaw,skin,t);
   if(eye[1]<34&&areaOf(eye)===0){const{x,z,R,face}=MILL,o=[Math.cos(face),0,Math.sin(face)],sd=[-o[2],0,o[0]],hub=add([x,9.8,z],mul(o,R+.75)),C=[[.86,.36,.4],[.95,.78,.4],[.36,.62,.72],[.93,.9,.84]];put('cyl',limb(sub(hub,mul(o,1)),add(hub,mul(o,.3)),.32),[.5,.36,.26]);
     for(let i=0;i<4;i++){const a=t*.45+i*1.5708,u=add(mul(sd,Math.cos(a)),[0,Math.sin(a),0]),w=add(mul(sd,-Math.sin(a)),[0,Math.cos(a),0]);put('box',axes(add(hub,mul(u,2.7)),u,w,o,[5.2,.16,.14]),[.5,.36,.26]);for(let k=0;k<4;k++)put('box',axes(add(hub,add(mul(u,1.5+k*1.05),mul(w,.52))),u,w,o,[.98,.95,.06]),k%2?C[i]:mul(C[i],.82))}}
+  if(eye[1]>34)WARM.forEach(([x,z],n)=>{if(Math.hypot(x-eye[0],z-eye[2])>75||!vis([x,eye[1],z],14,3))return;for(let i=0;i<22;i++){const q=((i*.1618+t*.16+n*.3)%1+1)%1,a=i*2.4+t*.9+q*9,R=2.3*(.55+.4*((i*.37)%1)),y=SKY+q*44,s=Math.sin(q*3.14);put('sph',limb([x+Math.cos(a)*R,y,z+Math.sin(a)*R],[x+Math.cos(a+.12)*R,y+1.5,z+Math.sin(a+.12)*R],.15*s+.03),[2,1.5,.6],.5)}});
   for(const d of DRAFT){if(Math.hypot(d.x-eye[0],d.z-eye[2])>36||areaOf(eye)!==0&&areaOf(eye)!==4)continue;const H=eye[1]>34?6:26,B=eye[1]>34?SKY-2:d.up?.6:0;
     for(let i=0;i<34;i++){const q=((i*.137+t*(d.up?.42:-.3))%1+1)%1,a=i*2.4+t*(d.up?3.2:1.5)+q*7,rr=d.r*(.35+.6*((i*.37)%1)),y=B+q*H,p=[d.x+Math.cos(a)*rr,y,d.z+Math.sin(a)*rr],p2=[d.x+Math.cos(a-.28)*rr,y-(d.up?.7:-.7),d.z+Math.sin(a-.28)*rr];put('sph',limb(p2,p,.035),d.up?[.75,.95,1]:[.7,.8,1],.55)}}}
 /* hats sit on top of the head. hd(x,y,z) gives a point on the head */
@@ -1264,7 +1380,7 @@ const mapBgs=AREAS.map(a=>{const m=document.createElement('canvas');m.width=m.he
 const pool=[];
 function labels(){let n=0;const W=innerWidth,H=innerHeight,put=(p,text,cls)=>{const v=lastV,w=v[3]*p[0]+v[7]*p[1]+v[11]*p[2]+v[15];if(w<.5)return;const x=(v[0]*p[0]+v[4]*p[1]+v[8]*p[2]+v[12])/w,y=(v[1]*p[0]+v[5]*p[1]+v[9]*p[2]+v[13])/w;if(Math.abs(x)>1.1||Math.abs(y)>1.1)return;
     const e=pool[n]||(pool[n]=$('labels').appendChild(document.createElement('div')));n++;e.className=cls;if(e.textContent!==text)e.textContent=text;e.style.display='';e.style.transform=`translate(${((x+1)/2*W).toFixed(1)}px,${((1-y)/2*H).toFixed(1)}px) translate(-50%,-100%)`};
-  if(lastV){const a=areaOf(me.p);for(const g of GATES)if(g.from===a&&len(sub(g.p,me.p))<34)put(g.p,'To '+g.name,'gate');
+  if(lastV){const a=areaOf(me.p);for(const g of GATES)if(g.from===a&&len(sub(g.p,me.p))<34)put(g.p,(a===4||g.name==='Cloud Tops')&&RIDE.wait>0?g.name+', ready in '+Math.ceil(RIDE.wait):'To '+g.name,'gate');
     for(const b of bots)if(b.remote&&!b.off&&areaOf(b.p)===a)put(add(b.p,[0,.95,0]),b.talk?'((( '+b.name+' )))':b.name,b.talk?'talk':'')}
   for(;n<pool.length;n++)pool[n].style.display='none'}
 let lastArea=0;
@@ -1284,7 +1400,7 @@ function hud(dt){
   c.translate(150,150);c.rotate(me.yaw);{const z=MA>30?2.6:1.5;c.scale(z,z)}const X=AREAS[ar].x,Z=AREAS[ar].z;c.translate(-(me.p[0]-X)*k,-(me.p[2]-Z)*k);c.drawImage(mapBgs[ar],-150,-150);
   bots.forEach(b=>{if(b.off||areaOf(b.p)!==ar)return;c.fillStyle=it[b.id]?'#ff6a3d':b.remote?'#7dffb0':'#fff';c.beginPath();c.arc((b.p[0]-X)*k,(b.p[2]-Z)*k,it[b.id]?7:5,0,7);c.fill()});c.restore();
   c.fillStyle=hot?'#ff6a3d':'#8fe3ff';c.beginPath();c.moveTo(150,136);c.lineTo(160,161);c.lineTo(150,155);c.lineTo(140,161);c.fill();
-  if(mode==='cam'){if((camT+=dt)>(tiny?.12:.066)){camT=0;drawCam($('cam'))}if(raw){const q=$('cm').children;[0,1].forEach(i=>{const d=raw.dist[i];q[i*3+1].firstElementChild.style.width=d===null||!seen[i]?0:clamp((d-.15)/1.1,.03,1)*100+'%';q[i*3+2].textContent=d===null||!seen[i]?'hidden':(filt.sd=filt.sd||[0,0],Math.abs(d*100-filt.sd[i])>1.6?filt.sd[i]=Math.round(d*100):0,filt.sd[i]+' cm')})}lostT=seen[0]&&seen[1]?0:lostT+dt;$('camMsg').textContent=lostT>.6?(seen[0]||seen[1]?'One hand is out of view':'Can’t see your arms'):!TR?.hands?'Arms only, fingers didn’t load':(cfps&&cfps<20?'Camera is only sending '+Math.round(cfps)+' pictures a second. Turn on more light':hfps&&hfps<13?'':'')||fin[0].age<1&&fin[1].age<1?'Hands '+Math.round(hfps)+', body '+Math.round(fps)+', camera '+Math.round(cfps)+' a second':'Tracking arms, show your hands'}}
+  if(mode==='cam'){if((camT+=dt)>(tiny?.12:.066)){camT=0;drawCam($('cam'))}if(raw){const q=$('cm').children;[0,1].forEach(i=>{const d=raw.dist[i];q[i*3+1].firstElementChild.style.width=d===null||!seen[i]?0:clamp((d-.15)/1.1,.03,1)*100+'%';q[i*3+2].textContent=d===null||!seen[i]?'hidden':(filt.sd=filt.sd||[0,0],Math.abs(d*100-filt.sd[i])>1.6?filt.sd[i]=Math.round(d*100):0,filt.sd[i]+' cm')})}lostT=seen[0]&&seen[1]?0:lostT+dt;$('camMsg').textContent=lostT>.6?(seen[0]||seen[1]?'One hand is out of view':'Can’t see your arms'):!TR?.hands?'Arms only, fingers didn’t load':(cfps&&cfps<20?'Camera is only sending '+Math.round(cfps)+' pictures a second. Turn on more light':hfps&&hfps<13?'':'')||fin[0].age<1&&fin[1].age<1?'Hands '+Math.round(hfps)+', body '+Math.round(fps)+', camera '+Math.round(cfps)+' a second'+(TR.solo?.info?' ('+TR.solo.info+')':''):'Tracking arms, show your hands'}}
 
 /* ================= GAME FLOW ================= */
 let state='menu',mode='key',acc=0,last=0,rid=0,after=null;
@@ -1296,7 +1412,7 @@ function pause(){state='pause';$('pHead').textContent='Paused';$('pMsg').textCon
 function resume(){if(after==='again'){after=null;begin();return}state='play';show();lock()}
 function over(){if(net.on){if(!net.up)nextRound();return}state='over';$('pMenu').textContent='Menu';after='again';$('hud').classList.add('hide');const clean=tagsOnMe===0,all=[...Array(N).keys()].every(i=>!here(i)||it[i]);$('pHead').textContent=clean?'You survived!':all?'Everyone’s infected':'Time’s up';
   $('pMsg').textContent=(gm==='inf'?(clean?'Nobody caught you all round. ':`You lasted ${Math.round(caughtAt)} seconds before you were infected. `):`You were it for ${Math.round(itTime)} of ${CFG.round} seconds. `)+`You tagged ${myTags} ${myTags===1?'yeti':'yetis'}, landed ${bonks} ${bonks===1?'throw':'throws'} and got caught ${tagsOnMe} ${tagsOnMe===1?'time':'times'}.`;$('pGo').textContent='Play again';show('pause');document.exitPointerLock?.()}
-function toMenu(){state='menu';after=null;rid++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}lm=raw=null;seen=[0,0];cal=null;lastRes=0;lastAim=lastGot=0;fps=0;hfps=lastH=cfps=lastF=0;fin.forEach(f=>{f.t=-1e9;f.lm=null;f.curl=null});if(net.peer)netStop();newFilt();show('menu')}
+function toMenu(){state='menu';played=false;after=null;rid++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}lm=raw=null;seen=[0,0];cal=null;lastRes=0;lastAim=lastGot=0;fps=0;hfps=lastH=cfps=lastF=0;fin.forEach(f=>{f.t=-1e9;f.lm=null;f.curl=null});if(net.peer)netStop();newFilt();show('menu')}
 function recal(){calLow=0;after='resume';state='cal';calP=0;show('cal')}
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}}
 for(const k of['nm','gm','nb','diff','tq','skin','reach','tsens','smo','neck','easy','dep','gfx']){const v=store('yt_'+k);if(v)$(k).value=v;if(!$(k).value&&$(k).tagName==='SELECT')$(k).selectedIndex=0;$(k).addEventListener('change',()=>{store('yt_'+k,$(k).value);if(k==='gfx'){store('yt_low','0');store('yt_res','1');if(state==='menu'&&!net.on)location.reload();else toast('New graphics start after you reload the page')}})}
@@ -1317,7 +1433,7 @@ $('goKey').onclick=()=>go('key');$('goCam').onclick=()=>go('cam');
 $('calBack').onclick=toMenu;$('pMenu').onclick=toMenu;$('pGo').onclick=resume;
 function sim(dt){
   if(mode==='cam'){applyCam(dt);applyFingers(dt)}else applyKeys(dt);turnKeys(dt);
-  grabRopes(dt);drafts(dt);stepMe(dt);stepRopes(dt);grabProps(dt);stepProps(dt);myStun-=dt;if(it[my])itTime+=dt;
+  grabRopes(dt);drafts(dt);glide(dt);stepMe(dt);stepRopes(dt);grabProps(dt);stepProps(dt);myStun-=dt;if(it[my])itTime+=dt;
   if(net.on)netTick(dt);
   if(net.up)return;                                                   // the host decides the rest
   for(const b of bots)if(!b.off&&!b.remote)stepBot(b,b.id,dt);
@@ -1339,7 +1455,7 @@ function render(t,dt=0){for(const k in MS)MS[k].c=0;
   {const e=state==='menu'?[0,3,0]:me.p;stepDoors(e,dt);drawDoors(e);drawRopes(e);scenery(t,e)}drawProps(t);for(const b of bots)if(!b.off&&shown(b.p)&&vis(b.p,1.6)&&!yetiHid(b))yeti(b,b.id,t);mixEnv(state==='menu'?[0,0,0]:me.p,dt?1-Math.exp(-dt*3.5):1);
   if(state==='menu'||(state==='cal'&&after!=='resume')){const a=t*.06;draw(t,[Math.sin(a)*17,6,Math.cos(a)*17],[-Math.sin(a),-.22,-Math.cos(a)],[0,1,0])}
   else{arms();const c=Math.cos(me.pitch),f=fwd(me.yaw);const bk=CFG.viewBack,eye=resolve(sweep(me.p,add(me.p,[-f[0]*bk,.08+bk*.55,-f[2]*bk])).p,.12,me.p[1]).p;draw(t,eye,[f[0]*c,Math.sin(me.pitch-.12-bk*.4),f[2]*c],[0,1,0])}}
-function frame(ms){requestAnimationFrame(frame);if(mode==='cam'&&state!=='menu'&&ms-last<9.5&&ms>last)return;             // very fast screens: 60-80 pictures a second is plenty, the rest goes to tracking
+function frame(ms){requestAnimationFrame(frame);if(mode==='cam'&&state!=='menu'&&ms>last&&ms-last<(starve?27:9.5))return;             // very fast screens: 60-80 pictures a second is plenty, the rest goes to tracking
   const dt=Math.min(.1,(ms-last)/1000||0);last=ms;if(dt>0)gfps+=(1/dt-gfps)*Math.min(1,dt*2);const tNow=performance.now();
   if(mode==='cam'&&stream&&(state!=='menu'))track(performance.now());
   if(state==='cal')calibrate(dt);
@@ -1351,7 +1467,7 @@ spawn();requestAnimationFrame(frame);
 /* browsers stop drawing hidden tabs. Keep the room alive for everyone else if you switch tabs */
 {const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),40)'],{type:'text/javascript'})));let l=0;w.onmessage=()=>{const n=performance.now(),d=Math.min(.1,(n-l)/1000);l=n;
   if(document.hidden&&net.on&&state!=='menu'){for(let a=d;a>0;a-=STEP){sim(STEP);if(left<=0&&!net.up)over()}last=n}}}
-window.game={DRAFT,MILL,SKY,floorAt,dist,near,sweep,fin,props,pad,between,PHONE,gotFace,get torso(){return[me.torso,me.head,steer]},ropes,crackAt,DEEP,net,voices,AREAS,GATES,areaOf,tag,resolve,get my(){return my},set occ(v){occOn=v},get hid(){return[...WORLD.L,...CLOUDS.L].filter(c=>c.on===occN&&c.hid).length+' blocks, '+bots.filter(b=>b.oc?.on===occN&&b.oc.hid).length+' yetis'},get show(){return[...SHOW]},DOOR,drawn(){const n={};for(const c of WORLD.L)if(SHOW.has(c.a))n[c.a]=(n[c.a]||0)+c.n/3;return n},total(){const n={};for(const c of WORLD.L)n[c.a]=(n[c.a]||0)+c.n/3;return n},get low(){return low},get tiny(){return tiny},get gfps(){return gfps},get gap(){return gapNow},get solo(){return TR?.solo?[TR.solo.poseOn,(TR.hand2||TR.solo).handsOn,!!TR.hand2]:null},around,get res(){return resK},feed(L,W,asp,dt){this.clk=(this.clk||1000)+dt*1000;gotPose(L,W,asp,this.clk)},set now(v){NOW=v},set lm(v){lm=v},me,CFG,key,sim,get bots(){return bots},get state(){return state},get it(){return it},set it(v){it=Array.from({length:N},(_,i)=>i===v)},get track(){return{fps,worker:!!TR?.pose?.w,hands:!!TR?.hands?.w}},set gm(v){gm=v},render,hud,set cal(v){cal=v},get raw(){return raw},set mode(v){mode=v},set jump(v){jump=v},get left(){return left},set left(v){left=v}};
+window.game={flowLoop,WARM,get flowing(){return raw?.flow?raw.flow.map(f=>Math.round(raw.t[0]-f.t)):null},DRAFT,RIDE,pickIt,spawn,set played(v){played=v},MILL,SKY,floorAt,dist,near,sweep,fin,props,pad,between,PHONE,gotFace,get torso(){return[me.torso,me.head,steer]},ropes,crackAt,DEEP,net,voices,AREAS,GATES,areaOf,tag,resolve,get my(){return my},set occ(v){occOn=v},get hid(){return[...WORLD.L,...CLOUDS.L].filter(c=>c.on===occN&&c.hid).length+' blocks, '+bots.filter(b=>b.oc?.on===occN&&b.oc.hid).length+' yetis'},get show(){return[...SHOW]},DOOR,drawn(){const n={};for(const c of WORLD.L)if(SHOW.has(c.a))n[c.a]=(n[c.a]||0)+c.n/3;return n},total(){const n={};for(const c of WORLD.L)n[c.a]=(n[c.a]||0)+c.n/3;return n},get low(){return low},get tiny(){return tiny},get gfps(){return gfps},get gap(){return gapNow},get solo(){return TR?.solo?[TR.solo.poseOn,(TR.hand2||TR.solo).handsOn,!!TR.hand2]:null},around,get res(){return resK},feed(L,W,asp,dt){this.clk=(this.clk||1000)+dt*1000;gotPose(L,W,asp,this.clk)},set now(v){NOW=v},set lm(v){lm=v},me,CFG,key,sim,get bots(){return bots},get state(){return state},get it(){return it},set it(v){it=Array.from({length:N},(_,i)=>i===v)},get track(){return{fps,worker:!!TR?.pose?.w,hands:!!TR?.hands?.w}},set gm(v){gm=v},render,hud,set cal(v){cal=v},get raw(){return raw},set mode(v){mode=v},set jump(v){jump=v},get left(){return left},set left(v){left=v}};
 </script>
 </body>
 </html>
