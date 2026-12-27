@@ -156,7 +156,7 @@ const CFG = {
   stop: 7,           // how fast you slow down once your arms stop (lower = slides further)
   carve: 6,          // how tightly your speed follows where you look (0 = drift like ice)
   stepUp: 1,         // hop onto low ledges while running: 1 = on, 0 = off
-  lead: 0.9,         // how much to predict ahead to hide camera delay (0 to 1)
+  lead: 1.1,         // how much to predict ahead to hide camera delay (0 to 1)
   floorAt: -0.46,    // where your calibrated hand height sits below your eyes
   arena: 22,
   fistOn: .58,       // how curled your fingers must be to grab a rope (0 open, 1 tight fist)
@@ -514,7 +514,7 @@ let windT=0;
 function stepRopes(dt){
   windT+=dt;const holders=[],balls=[];                                 // who is holding what, and what is brushing past
   me.hands.forEach(h=>{if(h.rope)holders.push([h.rope,h.rs,handWorld(h)]);else balls.push([hp(h),.13])});balls.push([me.p,.34]);
-  for(const b of bots)if(!b.off){balls.push([b.p,.42]);if(b.hands)for(const h of b.hands)if(h.r>=0&&ropes[h.r])holders.push([ropes[h.r],h.s,h.p])}
+  for(const b of bots)if(!b.off){if(!b.rope)balls.push([b.p,.42]);if(b.hands)for(const h of b.hands)if(h.r>=0&&ropes[h.r])holders.push([ropes[h.r],h.s,h.p])}
   for(const R of ropes){
     if(!holders.some(h=>h[0]===R)&&(!shown(R.a)||Math.hypot(me.p[0]-R.a[0],me.p[2]-R.a[2])>(ECO?16:30)))continue;      // far away ropes hang still
     const g=gravAt(R.a)*dt*dt,damp=Math.exp(-dt*(R.vine?1.1:.55)),w=(R.vine?.5:.22)*dt*dt,q=R.q,pins=holders.filter(h=>h[0]===R);
@@ -603,24 +603,47 @@ let my=0,ent=[],bots=[],it=Array(N).fill(false),gm='inf',cool=0,botSpeed=3.5,cau
 /* 8 slots. Slot `my` is you, every other slot is a computer yeti, a friend, or empty (off). */
 const posOf=i=>i===my?me.p:ent[i].p, here=i=>i===my||!ent[i].off, nameOf=i=>i===my?'You':ent[i].name;
 const HOMES=[[-12,-14],[12,-14],[0,-11],[-18,-7],[18,-8],[-7,7],[8,6],[4,-19]];
-function newBot(id){const[x,z]=HOMES[(id+7)%8];return{id,name:NAMES[(id+6)%7],col:COL[(id+6)%7],p:[x,.5,z],v:[0,0,0],yaw:0,t:rnd(.5),air:0,side:1,sideT:0,climb:Math.random()<.5,leap:2,ph:0,stun:0,away:0,area:0,hat:(id*3+1)%7,off:false,remote:false,hands:null}}
+function newBot(id){const[x,z]=HOMES[(id+7)%8];return{id,name:NAMES[(id+6)%7],col:COL[(id+6)%7],p:[x,.5,z],v:[0,0,0],yaw:0,t:rnd(.5),air:0,side:1,sideT:0,leap:2,ph:0,stun:0,away:0,area:0,hat:(id*3+1)%7,off:false,remote:false,hands:null,rope:null,rs:0,go:null,goT:0,rest:rnd(6)}}
 function fillSlots(){ent=[];for(let i=0;i<N;i++)ent[i]=i===my?null:(ent[i]||newBot(i));bots=ent.filter(Boolean);setBots()}
 function setBots(){let free=+$('nb').value;for(const b of bots)if(!b.remote){const on=free-->0;if(on&&b.off)Object.assign(b,newBot(b.id));b.off=!on}}
 const pickIt=()=>{it=Array(N).fill(false);const c=[...Array(N).keys()].filter(i=>here(i)&&(net.on||i!==my));if(c.length&&(net.on?c.length>1:true))it[c[Math.floor(rnd(c.length))]]=true;cool=3};
 function spawn(){
   {const a=MILL.face+Math.PI+[0,.42,-.42,.84,-.84,.21,-.21,.63][my];me.p=[MILL.x+Math.cos(a)*3.4,.8,MILL.z+Math.sin(a)*3.4];me.yaw=Math.atan2(-Math.cos(MILL.face),-Math.sin(MILL.face))}me.v=[0,0,0];me.pitch=0;me.hands.forEach(h=>{h.on=false;h.rope=h.hold=h.p0=null;h.fist=false;h.vel=[];h.pos=handWorld(h)});if(!net.up)props.forEach(o=>{resetProp(o);o.own=0});puffs=[];
   fillSlots();pickIt();caughtAt=null}
+/* yetis climb like you do: only on ropes and vines */
+const onRope=(R,s)=>{const x=clamp(s/R.seg,0,R.n-.001),i=x|0;return mix(R.q[i],R.q[i+1],x-i)};
+const flatD=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
+function pickRope(b,tgt,foe,pit){let best=null,bs=1e9;for(const R of ropes){if(areaOf(R.a)!==b.area)continue;const low=R.q[R.n],h=flatD(low,b.p);
+    if(low[1]-b.p[1]>1.7||R.a[1]-b.p[1]<1.6||low[1]<b.p[1]-2.5)continue;
+    let c=h;if(!pit){if(tgt){const e=flatD(R.a,tgt);if(R.a[1]<tgt[1]-1.8||e>10)continue;c+=e*1.2}else if(h>11||foe&&flatD(low,foe)<h+1)continue}
+    if(c<bs){bs=c;best=R}}return best}
+function climbRope(b,dt,dir,tgt){const R=b.rope,sp=(it[b.id]?2.5:2.2)*Math.min(1.2,botSpeed/2.8);b.rs-=sp*dt;b.air=0;b.hang=(b.hang||0)+dt;const p=onRope(R,Math.min(R.l,b.rs+.5));
+  b.v=[0,0,0];b.p=resolve(mix(b.p,[p[0]-dir[0]*.22,p[1]-.15,p[2]-dir[2]*.22],1-Math.exp(-dt*12)),.3,-1).p;
+  const F=[0,1,0],A=norm([dir[2],0,-dir[0]]),st=b.hang*sp*1.6;b.hands=[0,1].map(i=>({p:onRope(R,Math.max(0,b.rs-.12-.2*Math.sin(st*3.14+i*3.14))),F,A:i?A:mul(A,-1),curl:[1,1,1,1,1],r:-1,s:0}));
+  if(b.stun>0||b.hang>R.l/sp+3){letGo(b);return}
+  if(b.rs>.45)return;letGo(b);b.rest=5+rnd(7);const G0=gravAt(b.p);                                        // at the top: hop onto the branch or the solid ground beside it
+  if(b.area===1){const X=AREAS[1].x,Z=AREAS[1].z;let to=null;for(let d=1;d<5&&!to;d+=.5){const o=[];for(let i=0;i<16;i++){const a=i*.3927,x=b.p[0]+Math.cos(a)*d,z=b.p[2]+Math.sin(a)*d;if(crackAt(x-X,z-Z).d>.7)o.push([x,z])}if(o.length)to=tgt?o.sort((p,q)=>Math.hypot(p[0]-tgt[0],p[1]-tgt[2])-Math.hypot(q[0]-tgt[0],q[1]-tgt[2]))[0]:o[Math.floor(rnd(o.length))]}
+    if(to){const vy=Math.sqrt(2*G0*1.3),T=vy/G0*2;b.v=[(to[0]-b.p[0])/T,vy,(to[1]-b.p[2])/T];b.air=.1;b.t=T;return}}
+  b.v=[dir[0]*.5,Math.sqrt(2*G0*1.5),dir[2]*.5];b.air=.1;b.t=.9}
+function letGo(b){b.rope=b.go=null;b.hands=null;b.hang=0;b.rest=2}
 function stepBot(b,id,dt){
   // yetis stay in one map, then follow when every person has left it
   const people=[...Array(N).keys()].filter(i=>i===my||ent[i].remote).map(posOf);
-  if(people.some(p=>areaOf(p)===b.area))b.away=0;else if((b.away+=dt)>2.5+id*.6){const a=areaOf(people[Math.floor(rnd(people.length))]),c=AREAS[a];b.area=a;b.away=0;b.v=[0,0,0];
+  if(people.some(p=>areaOf(p)===b.area))b.away=0;else if((b.away+=dt)>2.5+id*.6){const a=areaOf(people[Math.floor(rnd(people.length))]),c=AREAS[a];b.area=a;b.away=0;b.v=[0,0,0];letGo(b);
     const o=HOMES.map(([x,z])=>[c.x+x*c.m*.8,(c.y||0)+.6,c.z+z*c.m*.8]).sort((x,y)=>Math.min(...people.map(p=>len(sub(p,y))))-Math.min(...people.map(p=>len(sub(p,x)))));b.p=o[Math.floor(rnd(4))]}
-  const C=AREAS[b.area],isIt=it[id];let dir,tgt=null;
+  const C=AREAS[b.area],isIt=it[id];let dir,tgt=null,foe=null;
   if(isIt){tgt=b.p;let bd=1e9;for(let i=0;i<N;i++)if(!it[i]&&here(i)&&areaOf(posOf(i))===b.area){const d=len(sub(posOf(i),b.p));if(d<bd){bd=d;tgt=posOf(i)}}dir=tgt===b.p?[Math.cos(b.ph),0,Math.sin(b.ph)]:sub(tgt,b.p);b.ph+=rnd(-1,1.3)*dt}
-  else{let e=[0,0,1],d=1e9;for(let i=0;i<N;i++)if(it[i]&&here(i)&&areaOf(posOf(i))===b.area){const q=sub(b.p,posOf(i)),l=len(q);if(l<d){d=l;e=q}}dir=mul(norm([e[0],0,e[2]]),d<14?1:.25);
+  else{let e=[0,0,1],d=1e9;for(let i=0;i<N;i++)if(it[i]&&here(i)&&areaOf(posOf(i))===b.area){const q=sub(b.p,posOf(i)),l=len(q);if(l<d){d=l;e=q;foe=posOf(i)}}dir=mul(norm([e[0],0,e[2]]),d<14?1:.25);
     dir=add(dir,[Math.cos(b.ph)*.5,0,Math.sin(b.ph)*.5]);b.ph+=rnd(-2,2.4)*dt;
     const lim=C.a-5;for(const k of[0,2]){const q=b.p[k]-(k?C.z:C.x);if(Math.abs(q)>lim)dir[k]-=Math.sign(q)*(Math.abs(q)-lim)*.45}}
   dir[1]=0;dir=norm(dir);
+  // is there a good reason to climb? Someone is above, a hunter is close, or it is down in a crack
+  b.rest-=dt;const pit=b.area===1&&b.p[1]<-1.5,above=tgt&&tgt!==b.p&&tgt[1]>b.p[1]+1.5;
+  if(b.rope){b.stun-=dt;b.t-=dt;b.leap-=dt;climbRope(b,dt,dir,tgt===b.p?null:tgt);const w=Math.atan2(-dir[0],-dir[2]),d=w-b.yaw;b.yaw+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,dt*5);return}
+  if((b.goT-=dt)<0){b.goT=.5+rnd(.3);const near=foe&&len(sub(foe,b.p))<13;b.go=pit||b.rest<0&&(isIt?above:near)?pickRope(b,isIt?tgt:null,foe,pit):null}
+  if(b.go){const R=b.go,low=R.q[R.n],h=flatD(low,b.p);dir=norm([low[0]-b.p[0],0,low[2]-b.p[2]]);b.try=(b.try||0)+dt;
+    if(h<.95&&b.stun<=0&&!(isIt&&cool>0)){b.rope=R;b.hang=0;b.try=0;let bd=1e9;for(let i=1;i<=R.n;i++){const d=Math.abs(R.q[i][1]-b.p[1]-.4);if(d<bd){bd=d;b.rs=i*R.seg}}return}
+    if(b.try>(pit?14:8)){b.try=0;b.go=null;b.rest=pit?.6:5;b.goT=pit?1.5:.5}}else b.try=0;
   if(b.sideT>0){b.sideT-=dt;dir=norm(add(mul(dir,.4),mul([dir[2],0,-dir[0]],b.side)))}
   b.stun-=dt;const frozen=(isIt&&cool>0)||b.stun>0;b.t-=dt;b.leap-=dt;const G0=gravAt(b.p);b.v[1]-=G0*dt;
   const r=resolve(add(b.p,mul(b.v,dt)),.42,b.v[1]>0?-1:1e9),L=C.a-.8;b.p=[clamp(r.p[0],C.x-L,C.x+L),r.p[1],clamp(r.p[2],C.z-L,C.z+L)];b.air+=dt;
@@ -629,9 +652,11 @@ function stepBot(b,id,dt){
       if(b.t<=0&&!frozen){const sp=botSpeed*(isIt?1.45:1.32);b.v=[dir[0]*sp,rnd(2.2,2.9),dir[2]*sp];b.t=rnd(.5,.62);
         if(tgt){const dy=tgt[1]-b.p[1],h=Math.hypot(tgt[0]-b.p[0],tgt[2]-b.p[2]);
           if(dy>1.2&&dy<4&&h<4.5&&b.leap<0){const vy=Math.sqrt(2*G0*(dy+1)),T=vy/G0*1.3;b.v=[(tgt[0]-b.p[0])/T,vy,(tgt[2]-b.p[2])/T];b.leap=3}}}}
-    else if(Math.abs(r.n[1])<.4&&!frozen){const up=tgt?tgt[1]>b.p[1]+.8:b.climb&&b.p[1]<4.5+(C.y||0);
-      if(up){b.v[1]=2.8;b.v[0]=dir[0]*1.5;b.v[2]=dir[2]*1.5}
-      else if(b.sideT<=0){b.sideT=rnd(.5,1);b.side=Math.random()<.5?-1:1;b.climb=Math.random()<.45}}}
+    else if(Math.abs(r.n[1])<.4&&!frozen){                       // a wall: hop over it if it is low, otherwise walk around it. Walls can't be climbed
+      const q=add(b.p,[-r.n[0]*.75,1.75,-r.n[2]*.75]);
+      if(b.air<.7&&b.leap<0&&dot(dir,r.n)<-.2&&!resolve(q,.4).n&&!resolve(add(b.p,[0,1.7,0]),.4).n){b.leap=1.2;const vy=Math.sqrt(2*G0*2);b.v=[dir[0]*1.6,vy,dir[2]*1.6];b.over=.7;b.air=.1}
+      else if(b.over>0){b.over-=dt;b.v[0]=dir[0]*1.8;b.v[2]=dir[2]*1.8}
+      else if(b.sideT<=0){b.sideT=rnd(.5,1);b.side=Math.random()<.5?-1:1;}}}
   if(len(b.v)>.4||isIt){const w=Math.atan2(-dir[0],-dir[2]);let d=w-b.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));b.yaw+=d*Math.min(1,dt*7)}
 }
 function tag(from,to){            // only the host (or solo player) decides tags
@@ -676,7 +701,7 @@ async function startCam(){
     vid.srcObject=stream;await vid.play();if(byFrame)vid.requestVideoFrameCallback(onFrame);healCam(stream.getVideoTracks()[0])}
   const q=$('tq').value;
   if(loadedQ!==q){$('calHead').textContent='Loading arm and finger tracking…';$('calMsg').textContent='The first load can take a little while.';
-    stopTrackers();fed=null;if(ECO&&!PHONE&&!soloBad&&window.MediaStreamTrackProcessor)try{const T=await startSolo(q);TR={solo:T,pose:T,hands:T.hands?T:null}}catch(e){console.warn('Shared tracking did not start, using separate trackers',e);soloBad=true}
+    stopTrackers();fed=null;if(ECO&&!PHONE&&!soloBad&&window.MediaStreamTrackProcessor)try{const[T,H]=await Promise.all([startSolo(q,APART?'pose':'both'),APART?startSolo(q,'hands').catch(e=>{console.warn('Finger tracking unavailable',e);return null}):null]);TR={solo:T,pose:T,hands:APART?H:T.hands?T:null,hand2:H}}catch(e){console.warn('Shared tracking did not start, using separate trackers',e);soloBad=true}
     const mk=k=>startWorker(k,q,ECO&&!PHONE?'CPU+':undefined).catch(e=>{console.warn(k,'runs on the main thread:',e);return loadModel(LIB,q,k).then(m=>({k,m,q,busy:false,sent:0,bad:0}))});
     if(!TR)try{const[a,b]=await Promise.all([mk('pose'),mk('hands').catch(e=>{console.error('Finger tracking unavailable',e);return null})]);TR={pose:a,hands:b};if(!PHONE&&!ECO)addFace()}
     catch(e){console.error(e);throw new Error('Arm tracking couldn’t load. It needs internet access, so check your connection and try again.')}
@@ -722,26 +747,29 @@ async function tune(k,T){
   if(mine<(ECO&&!PHONE&&T.on==='CPU'?75:26))return;      // tracking on the graphics chip makes the game stutter, so only do it if the processor is really slow
   const o=await startWorker(k,T.q,T.on==='GPU'?'CPU':'GPU').catch(()=>null);
   if(o&&TR&&TR[k]===T){o.was=mine;TR[k]=o;T.w.terminate()}else o?.w.terminate()}
-/* On ordinary computers both trackers share a single thread. It reads the webcam by itself, so the game never touches those pictures,
-   looks at the newest one, does body and hands in turn, then rests. The game tells it how long to rest */
+/* On ordinary computers the trackers read the webcam by themselves, so the game never touches those pictures. The body tracker moves your arms,
+   so it gets its own thread and never waits. The hand tracker has another, and rests between looks. Tiny computers share one thread */
 function soloLoop(){let run=0,gap=20,hgap=240,cfg,end=0;const M={},wait=ms=>new Promise(r=>setTimeout(r,ms)),med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
   async function look(k,img,t){const T=M[k];let d;try{d=detect(T.m,img,Math.max(t,T.t+1))}catch(e){img.close();postMessage({err:String(e)});return}img.close();T.t=Math.max(t,T.t+1);d.t=t;d.k=k;d.on=T.on;postMessage(d);
     T.ms.push(d.ms);if(T.done||T.ms.length<12)return;const m=med(T.ms.slice(3));T.ms=[];                                     // is the other chip much faster? Only move if it is worth it
     if(!T.old){if(m<(k==='pose'?75:120)){T.done=true;return}const o=await loadModel(cfg.base,cfg.q,k,'GPU').catch(()=>null);if(!o){T.done=true;return}M[k]={m:o,on:'GPU',ms:[],t:T.t,old:T,was:m}}
     else if(m>T.was*.6){T.m.close?.();T.old.done=true;T.old.t=T.t;M[k]=T.old}else{T.done=true;T.old.m.close?.();T.old=true}}
   onmessage=async({data:d})=>{if(d.gap!==undefined){gap=d.gap;hgap=d.hgap;return}
-    if(d.base){cfg=d;const get=async k=>({m:await loadModel(d.base,d.q,k,'CPU+'),on:'CPU',ms:[],t:-1});try{M.pose=await get('pose');M.hands=await get('hands').catch(()=>null);postMessage({ready:1,hands:!!M.hands})}catch(e){postMessage({fail:String(e)})}return}
+    if(d.base){cfg=d;const get=async k=>({m:await loadModel(d.base,d.q,k,'CPU+'),on:'CPU',ms:[],t:-1});try{const K=d.ks;if(K!=='hands')M.pose=await get('pose');if(K!=='pose')M.hands=K==='hands'?await get('hands'):await get('hands').catch(()=>null);postMessage({ready:1,hands:!!M.hands})}catch(e){postMessage({fail:String(e)})}return}
     const me=++run,rd=d.r.getReader();let off=1e18,last=0;
-    try{while(me===run){const{value:f,done}=await rd.read();if(done)return;const now=performance.now()+performance.timeOrigin-d.origin,ft=f.timestamp/1000;off=Math.min(off+.02,now-ft);const t=Math.max(last+1,ft+off);last=t;   // when the picture was really taken
-        const w=f.displayWidth,h=f.displayHeight,hd=M.hands&&now-end>hgap,a=await createImageBitmap(f,{resizeWidth:320,resizeHeight:Math.round(320*h/w)}),b=hd?await createImageBitmap(f):null;f.close();
-        await look('pose',a,t);if(b){await look('hands',b,t);end=performance.now()+performance.timeOrigin-d.origin}await wait(gap)}}catch(e){postMessage({err:String(e),dead:me===run})}finally{rd.cancel().catch(()=>{})}}}
-let soloBad=false,fed=null,gapNow=20,govT=0,camN=0;
-function startSolo(q){return new Promise((ok,no)=>{const w=new Worker(URL.createObjectURL(new Blob([`${loadModel}\n${detect}\n(${soloLoop})()`],{type:'text/javascript'}))),T={k:'solo',w,q,bad:0},die=e=>{clearTimeout(timer);w.terminate();no(e)},timer=setTimeout(()=>die('timed out'),60000);
+    try{while(me===run){let{value:f,done}=await rd.read();if(done)return;const clock=()=>performance.now()+performance.timeOrigin-d.origin;let now=clock(),ft=f.timestamp/1000;off=Math.min(off+.02,now-ft);
+        for(let i=0;i<4&&now-ft-off>45;i++){f.close();({value:f,done}=await rd.read());if(done)return;now=clock();ft=f.timestamp/1000;off=Math.min(off,now-ft)}                      // skip pictures that got old while we were busy
+        const t=Math.max(last+1,ft+off);last=t;   // when the picture was really taken
+        const w=f.displayWidth,h=f.displayHeight,hd=M.hands&&now-end>hgap,a=M.pose?await createImageBitmap(f,{resizeWidth:320,resizeHeight:Math.round(320*h/w)}):null,b=hd?await createImageBitmap(f):null;f.close();
+        if(a)await look('pose',a,t);if(b){await look('hands',b,t);end=performance.now()+performance.timeOrigin-d.origin}await wait(M.pose?gap:Math.max(8,hgap-(clock()-end)))}}catch(e){postMessage({err:String(e),dead:me===run})}finally{rd.cancel().catch(()=>{})}}}
+let soloBad=false,fed=null,gapNow=8,govT=0,camN=0;
+const APART=(navigator.hardwareConcurrency||4)>=4;
+function startSolo(q,ks){return new Promise((ok,no)=>{const w=new Worker(URL.createObjectURL(new Blob([`${loadModel}\n${detect}\n(${soloLoop})()`],{type:'text/javascript'}))),T={k:'solo',w,q,bad:0},die=e=>{clearTimeout(timer);w.terminate();no(e)},timer=setTimeout(()=>die('timed out'),60000);
   w.onerror=e=>die(e.message||'worker error');w.onmessage=({data:d})=>{if(d.fail)return die(d.fail);clearTimeout(timer);w.onerror=null;T.hands=d.hands;
-    w.onmessage=({data})=>{if(TR?.solo!==T||!stream)return;if(data.err){if(data.dead||++T.bad>8){console.warn('Shared tracking stopped, using separate trackers',data.err);soloBad=true;stopTrackers();startCam().catch(e=>{toMenu();$('err').textContent=e.message})}return}T.bad=0;T[data.k+'On']=data.on;got(data.k,data)};ok(T)};
-  w.postMessage({base:LIB,q})})}
-function feedSolo(){if(!TR?.solo||fed===stream)return;fed=stream;camN=0;const r=new MediaStreamTrackProcessor({track:stream.getVideoTracks()[0],maxBufferSize:1}).readable;TR.solo.w.postMessage({r,origin:performance.timeOrigin},[r]);tellSolo()}
-const tellSolo=()=>TR.solo.w.postMessage({gap:gapNow,hgap:160+gapNow*4});
+    w.onmessage=({data})=>{if(!TR||TR.solo!==T&&TR.hand2!==T||!stream)return;if(data.err){if(data.dead||++T.bad>8){if(ks==='hands'){w.terminate();TR.hands=TR.hand2=null;return}console.warn('Shared tracking stopped, using separate trackers',data.err);soloBad=true;stopTrackers();startCam().catch(e=>{toMenu();$('err').textContent=e.message})}return}T.bad=0;T[data.k+'On']=data.on;got(data.k,data)};ok(T)};
+  w.postMessage({base:LIB,q,ks})})}
+function feedSolo(){if(!TR?.solo||fed===stream)return;fed=stream;camN=0;for(const T of[TR.solo,TR.hand2])if(T){const r=new MediaStreamTrackProcessor({track:stream.getVideoTracks()[0],maxBufferSize:1}).readable;T.w.postMessage({r,origin:performance.timeOrigin},[r])}tellSolo()}
+const tellSolo=()=>{for(const T of[TR.solo,TR.hand2])T?.w.postMessage({gap:Math.min(gapNow,30),hgap:(APART?90:200)+gapNow*4})};      // arms come first: only the hand tracker takes long rests
 /* once a second: give the game more room when it is slow, and track more often when there is room to spare */
 function govern(dt){if(!TR?.solo||!stream||(govT+=dt)<1)return;const st=stream.getVideoTracks()[0].stats,n=st?.totalFrames;if(n){if(camN)cfps=(n-camN)/govT;camN=n}govT=0;
   const g=gfps<27?Math.min(90,gapNow*1.35+4):gfps>40?Math.max(4,gapNow*.8):gapNow;if(g!==gapNow){gapNow=g;tellSolo()}}
@@ -764,7 +792,8 @@ const ALL=[...Array(21).keys()],fin=[0,1].map(()=>({curl:null,F:null,A:null,age:
 function sample(i,v,t,rough){
   const first=!raw.t[i],dt=clamp((t-raw.t[i])/1000,.004,.25);if(!first&&t<=raw.t[i])return;
   if(!first){const g=raw.h[i].map((x,k)=>x+raw.v[i][k]*dt);if(len(sub(v,g))>.4&&++filt.bad[i]<3)return}   // ignore one-frame glitches
-  if(!first)filt.iv[i]+=(dt-filt.iv[i])*.15;filt.bad[i]=0;raw.t[i]=t;raw.h[i]=v.map((x,k)=>filt.h[i][k].f(x,dt,rough?(k===2?.05:.025)*rough:0));raw.v[i]=filt.h[i].map(f=>f.d);const R=filt.rz[i];if(R.x!==null){raw.h[i][2]=R.x;raw.v[i][2]=R.v}}
+  if(!first)filt.iv[i]+=(dt-filt.iv[i])*.15;filt.bad[i]=0;raw.t[i]=t;{const o=raw.m?.[i]||v,vv=v.map((x,k)=>(x-o[k])/dt);(raw.m??=[])[i]=v;raw.h[i]=v.map((x,k)=>filt.h[i][k].f(x,dt,rough?(k===2?.05:.025)*rough:0));const d=filt.h[i].map(f=>f.d),q=0.6*clamp((len(d)-.15)/.3,0,1)*clamp((len(vv)-.1)/.4,0,1)*clamp((dt-.03)/.03,0,1);raw.v[i]=d.map((x,k)=>x+(vv[k]-x)*q)}   // slow trackers: the last two pictures tell the speed sooner than the smoothed path
+  const R=filt.rz[i];if(R.x!==null){raw.h[i][2]=R.x;raw.v[i][2]=R.v}}
 let lastRes=0,lastGot=0;
 function got(k,d){const asp=vid.videoHeight/vid.videoWidth||.75;FOC=asp>1?.8*asp:.8;if(k==='face')return gotFace(d);if(k==='pose')gotPose(d.L[0]||null,d.W[0]||null,asp,d.t);else gotHands(d.L,d.W,asp,d.t)}
 /* The body tracker knows where your shoulders, elbows and head are, and roughly where your hands are */
@@ -802,10 +831,10 @@ const bend=(a,b,c)=>Math.acos(clamp(dot(norm(sub(b,a)),norm(sub(c,b))),-1,1));
 let hfps=0,lastH=0,cfps=0,lastF=0;
 function gotHands(Ls,Ws,asp,t){
   if(lastH){const d=clamp((t-lastH)/1000,.004,.5);hfps=hfps?hfps+(1/d-hfps)*.08:1/d}lastH=t;
-  fin.forEach(f=>f.lm=null);if(!lm||!raw)return;
+  fin.forEach(f=>{f.lm=null;f.miss=(f.miss||0)+1});if(!lm||!raw)return;
   const at=i=>t-fin[i].t<250?fin[i].at:lm[15+i],pairs=[];Ls.forEach((L,j)=>[0,1].forEach(i=>pairs.push({i,j,d:Math.hypot(L[0].x-at(i).x,L[0].y-at(i).y)})));pairs.sort((a,b)=>a.d-b.d);
   const used=new Set();for(const{i,j,d}of pairs){if(d>.28||fin[i].lm||used.has(j))continue;used.add(j);
-    const v=Ws[j].map(p=>[-p.x,-p.y,-p.z]),f=fin[i],gap=clamp((t-f.t)/1000,.004,.25);f.lm=Ls[j];f.at=Ls[j][0];f.W=Ws[j];f.age=0;f.t=t;seen[i]=1;
+    const v=Ws[j].map(p=>[-p.x,-p.y,-p.z]),f=fin[i],gap=clamp((t-f.t)/1000,.004,.25);f.lm=Ls[j];f.at=Ls[j][0];f.W=Ws[j];f.age=0;f.t=t;f.miss=0;seen[i]=1;
     f.curl=[clamp((bend(v[1],v[2],v[3])+bend(v[2],v[3],v[4]))/1.5,0,1)];
     for(const k of[5,9,13,17])f.curl.push(clamp((bend(v[0],v[k],v[k+1])*.8+bend(v[k],v[k+1],v[k+2])+bend(v[k+1],v[k+2],v[k+3])*.6-.25)/2.7,0,1));
     f.F=norm(sub(v[9],v[0]));f.A=norm(flat(sub(v[5],v[17]),f.F));
@@ -819,7 +848,7 @@ let frameNo=0,frameT=0;const byFrame='requestVideoFrameCallback'in HTMLVideoElem
 function onFrame(now,m){frameNo++;if(!camN&&lastF&&now>lastF){const f=1000/(now-lastF);cfps=cfps?cfps+(f-cfps)*.05:f}lastF=now;const c=m.captureTime;frameT=c&&now-c>0&&now-c<700?c:now;if(stream)vid.requestVideoFrameCallback(onFrame);pump()}   // runs once per real camera frame, with the moment it was taken
 function track(now){NOW=now;if(!byFrame&&vid.currentTime!==lastVT){lastVT=vid.currentTime;frameNo++;frameT=now}pump()}
 function pump(){const t=performance.now();if(!frameNo||!TR||!stream||vid.readyState<2)return;
-  for(const k in TR){const T=TR[k];if(!T||k==='tried'||T===TR.solo||T.vt===frameNo)continue;const ft=T.ft=Math.max(frameT,(T.ft||0)+1);
+  for(const k in TR){const T=TR[k];if(!T||k==='tried'||T===TR.solo||T===TR.hand2||T.vt===frameNo)continue;const ft=T.ft=Math.max(frameT,(T.ft||0)+1);
     if(T.busy){if(t-T.sent>5000)useMain(T);continue}
     if(k==='face'&&(t-T.sent<60||(hfps&&hfps<16)||fps<18))continue;                     // the head is a bonus: it steps back when the computer is busy
     if(k==='hands'&&t-T.sent<Math.min(400,Math.max(55,(T.cost||0)*(slowT>.3?2.4:1.7))))continue;      // the body tracker moves your arms, so it goes first. A slow hand tracker rests between looks
@@ -829,9 +858,10 @@ function pump(){const t=performance.now();if(!frameNo||!TR||!stream||vid.readySt
 function applyFingers(dt){
   me.hands.forEach((h,i)=>{const f=fin[i],k=1-Math.exp(-dt*24);f.age+=dt;
     if(raw?.e)h.pole=raw.e[i];
-    if(f.curl&&f.age<1.2){h.curl=h.curl.map((c,j)=>c+(f.curl[j]-c)*k);h.F=h.F?norm(mix(h.F,f.F,k*.7)):f.F;h.A=h.A?norm(mix(h.A,f.A,k*.7)):f.A;
-      const m=(f.curl[1]+f.curl[2]+f.curl[3]+f.curl[4])/4;h.fist=h.fist?m>CFG.fistOff:m>CFG.fistOn}
-    else{h.curl=h.curl.map(c=>c+(.15-c)*k*.3);h.fist=false;h.F=h.A=null}})}      // hand hidden for a while: relax
+    const busy=h.rope||h.hold,far=f.age>Math.min(1.2,Math.max(.6,2.2/(hfps||10)))||(f.miss||0)>=(busy?2:1);               // not seen: open the hand. While holding on, one missed look is forgiven
+    if(f.curl&&!far){h.curl=h.curl.map((c,j)=>c+(f.curl[j]-c)*k);h.F=h.F?norm(mix(h.F,f.F,k*.7)):f.F;h.A=h.A?norm(mix(h.A,f.A,k*.7)):f.A;
+      const m=(f.curl[1]+f.curl[2]+f.curl[3]+f.curl[4])/4;if(m<CFG.fistOff)h.ready=true;h.fist=h.fist?m>CFG.fistOff:h.ready&&m>CFG.fistOn}      // after being lost, it has to be seen open before it can grab again
+    else{h.curl=h.curl.map(c=>c+(.15-c)*k*.5);h.fist=h.ready=false;h.F=h.A=null}})}      // hand hidden for a while: relax
 const sureT=i=>Math.max(fin[i].t,raw?.sure?raw.sure[i]:-1e9);        // when this hand was last clearly seen by either tracker
 const slack=(i,z,dt)=>{if($('dep').value==='0')return 0;let q=filt.lazy[i];if(q===null)q=z;const e=z-q,w=.014;if(Math.abs(e)>w)q=z-Math.sign(e)*w;return filt.lazy[i]=q};
 let floorFix=0,fLo=0,fHi=0;
@@ -847,7 +877,7 @@ function applyCam(dt){
   const one=[0,1].some(i=>me.clk-me.fast[i]<.02&&me.clk-me.fast[1-i]<.2),solo=[0,1].some(i=>dv[i]<-need*1.25&&drop(i)>.08&&NOW-raw.t[1-i]>110&&dv[1-i]<-.2);
   if((one||solo)&&!me.jumped){me.shove=.42;me.jumped=true}if(both>-.1)me.jumped=false;
   me.arm=[0,1].map(i=>[dy[i],raw.h[i][2]]);
-  for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*0.4,.012,.06),mv=filt.mv[i]+=(clamp((len(raw.v[i])-0.12)/0.3,0,1)-filt.mv[i])*(1-Math.exp(-dt*(len(raw.v[i])>0.12+0.3?40:9))),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,.16)+T,0.2)*CFG.lead*mv,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*ah,-.2,.2),T*SM1,(0.006+.06*SMO)*(k===2?1.25:1)+0.05*(1-mv),dt));      // calm when still, ahead of the camera delay when moving   // where the hand is now, not where the camera last saw it
+  for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*0.4,.012,.06),mv=filt.mv[i]+=(clamp((len(raw.v[i])-0.14)/0.3,0,1)-filt.mv[i])*(1-Math.exp(-dt*(len(raw.v[i])>0.14+0.3?40:9))),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,0.28)+T,0.34)*CFG.lead*mv,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*ah,-.26,.26),T*SM1*0.7,(0.006+.06*SMO)*(k===2?1.25:1)+0.05*(1-mv),dt));      // calm when still, ahead of the camera delay when moving   // where the hand is now, not where the camera last saw it
     h.lost=seen[i]||raw.ok?.[i]?0:(h.lost||0)+dt;const down=r[1]-c[1]-floorFix;h.dn=down;
     if(h.lost>.5)h.want=[i?.45:-.45,-.35,.4];                  // really can't tell where this arm is: relax it
     else if(!h.lost)h.want=[clamp(r[0]*g*.9,-far,far),clamp(CFG.floorAt+down*g*(down<0?1.2:1),me.shove>0?-1.15:CFG.floorAt-.13,far),clamp(.62+slack(i,r[2]-c[2],dt)*g,-.35,far+.2)]}
@@ -961,7 +991,7 @@ async function netStart(kind){
 function netStop(){const P=net.peer;net.peer=net.up=null;net.on=false;net.conns.clear();net.calls.clear();net.roster=[];for(const k of[...voices.keys()])dropVoice(k);if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}my=0;it=Array(N).fill(false);fillSlots();applyRoster();try{P?.destroy()}catch{}showNet()}
 function sendRoster(){net.send({t:'who',l:net.roster});applyRoster()}
 function applyRoster(){const on=new Map(net.roster.map(p=>[p.s,p]));
-  for(const b of bots){const p=on.get(b.id);if(p){if(!b.remote){b.remote=true;b.off=false;b.stun=0;b.hands=null;b.p=[-15,1,12];b.tp=null}b.name=cleanName(p.n);b.col=p.c;b.hat=0}
+  for(const b of bots){const p=on.get(b.id);if(p){if(!b.remote){b.remote=true;b.off=false;b.stun=0;b.hands=b.rope=null;b.p=[-15,1,12];b.tp=null}b.name=cleanName(p.n);b.col=p.c;b.hat=0}
     else if(b.remote)Object.assign(b,newBot(b.id))}
   if(!net.up)setBots();callAll();showNet()}
 function leave(c){if(c.slot===undefined||net.conns.get(c.slot)!==c)return;const s=c.slot,n=nameOf(s);net.conns.delete(s);net.roster=net.roster.filter(p=>p.s!==s);it[s]=false;
@@ -1321,7 +1351,7 @@ spawn();requestAnimationFrame(frame);
 /* browsers stop drawing hidden tabs. Keep the room alive for everyone else if you switch tabs */
 {const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),40)'],{type:'text/javascript'})));let l=0;w.onmessage=()=>{const n=performance.now(),d=Math.min(.1,(n-l)/1000);l=n;
   if(document.hidden&&net.on&&state!=='menu'){for(let a=d;a>0;a-=STEP){sim(STEP);if(left<=0&&!net.up)over()}last=n}}}
-window.game={DRAFT,MILL,SKY,floorAt,dist,near,sweep,fin,props,pad,between,PHONE,gotFace,get torso(){return[me.torso,me.head,steer]},ropes,crackAt,DEEP,net,voices,AREAS,GATES,areaOf,tag,resolve,get my(){return my},set occ(v){occOn=v},get hid(){return[...WORLD.L,...CLOUDS.L].filter(c=>c.on===occN&&c.hid).length+' blocks, '+bots.filter(b=>b.oc?.on===occN&&b.oc.hid).length+' yetis'},get show(){return[...SHOW]},DOOR,drawn(){const n={};for(const c of WORLD.L)if(SHOW.has(c.a))n[c.a]=(n[c.a]||0)+c.n/3;return n},total(){const n={};for(const c of WORLD.L)n[c.a]=(n[c.a]||0)+c.n/3;return n},get low(){return low},get tiny(){return tiny},get gfps(){return gfps},get gap(){return gapNow},get solo(){return TR?.solo?[TR.solo.poseOn,TR.solo.handsOn]:null},around,get res(){return resK},feed(L,W,asp,dt){this.clk=(this.clk||1000)+dt*1000;gotPose(L,W,asp,this.clk)},set now(v){NOW=v},set lm(v){lm=v},me,CFG,key,sim,get bots(){return bots},get state(){return state},get it(){return it},set it(v){it=Array.from({length:N},(_,i)=>i===v)},get track(){return{fps,worker:!!TR?.pose?.w,hands:!!TR?.hands?.w}},set gm(v){gm=v},render,hud,set cal(v){cal=v},get raw(){return raw},set mode(v){mode=v},set jump(v){jump=v},get left(){return left},set left(v){left=v}};
+window.game={DRAFT,MILL,SKY,floorAt,dist,near,sweep,fin,props,pad,between,PHONE,gotFace,get torso(){return[me.torso,me.head,steer]},ropes,crackAt,DEEP,net,voices,AREAS,GATES,areaOf,tag,resolve,get my(){return my},set occ(v){occOn=v},get hid(){return[...WORLD.L,...CLOUDS.L].filter(c=>c.on===occN&&c.hid).length+' blocks, '+bots.filter(b=>b.oc?.on===occN&&b.oc.hid).length+' yetis'},get show(){return[...SHOW]},DOOR,drawn(){const n={};for(const c of WORLD.L)if(SHOW.has(c.a))n[c.a]=(n[c.a]||0)+c.n/3;return n},total(){const n={};for(const c of WORLD.L)n[c.a]=(n[c.a]||0)+c.n/3;return n},get low(){return low},get tiny(){return tiny},get gfps(){return gfps},get gap(){return gapNow},get solo(){return TR?.solo?[TR.solo.poseOn,(TR.hand2||TR.solo).handsOn,!!TR.hand2]:null},around,get res(){return resK},feed(L,W,asp,dt){this.clk=(this.clk||1000)+dt*1000;gotPose(L,W,asp,this.clk)},set now(v){NOW=v},set lm(v){lm=v},me,CFG,key,sim,get bots(){return bots},get state(){return state},get it(){return it},set it(v){it=Array.from({length:N},(_,i)=>i===v)},get track(){return{fps,worker:!!TR?.pose?.w,hands:!!TR?.hands?.w}},set gm(v){gm=v},render,hud,set cal(v){cal=v},get raw(){return raw},set mode(v){mode=v},set jump(v){jump=v},get left(){return left},set left(v){left=v}};
 </script>
 </body>
 </html>
