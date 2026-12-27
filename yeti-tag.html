@@ -157,6 +157,7 @@ const CFG = {
   fistOn: .58,       // how curled your fingers must be to grab a rope (0 open, 1 tight fist)
   fistOff: .4,       // ...and how open to let go
   throwPower: 1.35,
+  jumpAt: .7,       // how fast (m/s, your real hands) both hands must shove down to jump. Lower = easier jumps
   maxReach: .95,     // the furthest your hands can go, times the Arm reach setting (1.8 gives about 1.9 m forward)
   ropeReach: .65,    // how close your hand must be to a rope to catch it
   turnMax: 4.2,      // spin speed with your head turned all the way
@@ -364,6 +365,9 @@ const handWorld=h=>{const f=fwd(me.yaw),r=right(me.yaw);return[me.p[0]+r[0]*h.of
 const BR=.32;
 /* Hands push, they never glue. A hand on a surface only adds speed: pushing back speeds you up,
    but a hand that is resting, slowing down or swinging forward again just slides. */
+/* How far a hand can get from your body: straight there, or up and over an edge (so you can still reach onto ledges) */
+function reachTo(T){const a=sweep(me.p,T).p,e=len(sub(a,T));if(e<.12)return{p:a,e};
+  const up=sweep(me.p,add(me.p,[0,.65,0])).p,b=sweep(up,T).p,f=len(sub(b,T));return f<e?{p:b,e:f}:{p:a,e}}
 function stepMe(dt){
   const touch=[];
   for(const h of me.hands){
@@ -371,8 +375,16 @@ function stepMe(dt){
     for(let i=0;i<3;i++){h.off[i]+=(h.want[i]-h.off[i])*k;h.u[i]+=((h.off[i]-o[i])/dt-h.u[i])*ku}
     const T=handWorld(h);
     if(h.rope||(h.near&&(h.fist||me.hands.some(q=>q.rope)))){h.on=false;h.pos=h.rope?T:sweep(h.pos,T).p;continue}                            // this hand is on a rope: see hangOn
-    const was=h.on;if(len(sub(T,h.pos))>4)h.pos=resolve(T,HR,me.p[1]).p;
+    /* a hand can only be where your body could reach it. If a rock or wall ends up between you and your hand,
+       or the hand is wedged away from where your real one is, it slips free and glides back to your side */
+    const was=h.on,off=len(sub(T,h.pos));h.tick=((h.tick??me.hands.indexOf(h)*2)+1)%4;
+    if(h.tick===0||h.loose>0){const cut=reachTo(h.pos).e>.15,best=cut||off>.22?reachTo(T):null;
+      h.caught=best&&len(sub(best.p,h.pos))>.15&&(cut||off>best.e+.15)?(h.caught||0)+(h.tick===0?dt*4:0):0;
+      if(h.caught>.09)h.loose=.3;
+      if(h.loose>0){const g=best||reachTo(T),d=sub(g.p,h.pos),l=len(d),st=Math.max(10,l*18)*dt;h.loose-=dt;h.on=false;
+        if(l>st&&l<5){h.pos=add(h.pos,mul(d,st/l));continue}h.pos=g.p;h.loose=0;h.caught=0}}
     let q=sweep(h.pos,T);
+    if(q.n){const deep=sub(T,q.p),slid=resolve(sub(T,mul(q.n,dot(deep,q.n))),HR,me.p[1]).p;if(len(sub(slid,q.p))>.5&&reachTo(slid).e>.15){h.on=true;h.n=q.n;h.pos=h.at=q.p;continue}}      // sliding would put it behind something: stay on this side
     if(!q.n&&was){const e=resolve(sub(T,mul(h.n,.02)),HR,me.p[1]);if(e.n)q={p:T,n:e.n}}     // within 2 cm still counts as touching, so contact doesn't flicker
     if(q.n){h.on=true;h.n=q.n;const deep=dot(sub(T,q.p),q.n);h.pos=resolve(sub(T,mul(q.n,deep)),HR,me.p[1]).p;h.at=h.pos;
       touch.push({h,n:q.n,need:Math.max(0,-deep),push:mul(toWorld(h.u),-1)});h.age=was?(h.age||0)+dt:0;if(!was)thump(.25+Math.min(len(h.u),5)*.12)}
@@ -384,13 +396,13 @@ function stepMe(dt){
      forward, leaning, or a tracking glitch never moves you back, and pushing forward always works. */
   const floor=touch.filter(t=>t.n[1]>.6),shove=mode==='key'?!!(key.KeyS||key.ArrowDown||pad.y>.5):floor.length>1&&floor.every(t=>dot(t.push,ff)<-.8);
   me.back=shove?(me.back||0)+dt:0;const backOK=me.back>.16&&dot(v,ff)<.6;
-  const [HL,HR2]=me.hands,both=mode==='key'||(HL.u[1]<-1&&HR2.u[1]<-1);                    // one hand landing hard is a step, two together is a jump
+  const [HL,HR2]=me.hands,both=mode==='key'||me.shove>0;                    // one hand landing hard is a step, two together is a jump
   for(const t of touch){const g=t.n[1]>.6;g?ground=true:wall=true;if(!g)me.wall=.45;
     const more=t.need-dot(c,t.n);if(more>0)c=add(c,mul(t.n,more));                    // keep the hand out of the surface
-    const pn=dot(t.push,t.n);if(g?pn>.8:pn>1.5&&t.h.age>.07){const w=Math.min(pn*CFG.jumpPush,g&&!both?1.1:CFG.maxJump),cur=dot(v,t.n);if(w>cur)v=add(v,mul(t.n,w-cur))}   // shove off = jump
+    const pn=dot(t.push,t.n);if(g?pn>.8:pn>1.5&&t.h.age>.07){const w=Math.min(pn*CFG.jumpPush,g&&!both?.35:CFG.maxJump),cur=dot(v,t.n);if(w>cur)v=add(v,mul(t.n,w-cur))}   // shove off = jump
     let p=flat(t.push,t.n),sp=len(p);
     if(mode==='cam'){t.h.vague=clamp((t.h.vague||0)+(NOW-fin[me.hands.indexOf(t.h)].t>350?dt*3:-dt*3),0,1);           // guessing where this hand is: wobbles don't count as pushes
-      const cut=Math.max(1,$('reach').value/1.8)*(((me.beat||0)>.42?.12:.42)+((me.beat||0)>.42?1:2.7)*t.h.vague),q=Math.max(0,sp-cut);p=mul(p,sp?q/sp:0);sp=q}
+      const cut=Math.max(1,$('reach').value/1.8)*(((me.beat||0)>.42?.12:.72)+((me.beat||0)>.42?1:2.7)*t.h.vague),q=Math.max(0,sp-cut);p=mul(p,sp?q/sp:0);sp=q}
     if(sp<.35)still++;
     const isBack=dot(p,ff)<-.2*sp;
     if(g){if(sp<.45||(isBack&&!backOK))continue}                  // swinging forward again: slide, don't brake
@@ -401,11 +413,12 @@ function stepMe(dt){
     if(want>cur){v=add(v,mul(d,(want-cur)*(1-Math.exp(-dt*28))));drive=drive||lifts}
     else if(cur>0&&want>cur*.6)drive=drive||lifts}
   if(mode==='cam'&&$('easy').value==='1'){
-    const sw=me.sw=me.sw||{y:0,z:0,ly:0,hy:0,lz:0,hz:0},q=1-Math.exp(-dt*22);                  // left hand minus right hand, and how wide that swings
-    const py=sw.y,pz=sw.z;const lg=Math.max(1,$('reach').value/1.8);sw.y+=((HL.off[1]-HR2.off[1])/lg-sw.y)*q;sw.z+=((HL.off[2]-HR2.off[2])/lg-sw.z)*q;      // judged by your real arms, not the longer game arms
-    sw.ly=Math.min(sw.y,sw.ly+dt*.45);sw.hy=Math.max(sw.y,sw.hy-dt*.45);sw.lz=Math.min(sw.z,sw.lz+dt*.45);sw.hz=Math.max(sw.z,sw.hz-dt*.45);
+    // measured on your real arms (in meters x 1.8), so the Arm reach setting doesn't change it
+    const M=me.arm||[[0,0],[0,0]],sw=me.sw=me.sw||{v:[0,0,0],lo:[0,0,0],hi:[0,0,0]},q=1-Math.exp(-dt*22),was=sw.v.slice();
+    [(M[0][0]-M[1][0])*1.8,(M[0][1]-M[1][1])*1.8,(M[0][0]+M[1][0])*1.8].forEach((x,k)=>{sw.v[k]+=(x-sw.v[k])*q;sw.lo[k]=Math.min(sw.v[k],sw.lo[k]+dt*.45);sw.hi[k]=Math.max(sw.v[k],sw.hi[k]-dt*.45)});
     me.vague=clamp((me.vague||0)+(fin.filter(f=>NOW-f.t>350).length>1?dt*3:-dt*3),0,1);      // both hands out of sight: only believe big swings
-    const wide=clamp((Math.hypot(sw.hy-sw.ly,sw.hz-sw.lz)-.2-.22*me.vague)/.16,0,1),beat=Math.hypot(sw.y-py,sw.z-pz)/dt/2*wide;
+    const R=k=>sw.hi[k]-sw.lo[k],V=k=>(sw.v[k]-was[k])/dt,need=.2+.22*me.vague;
+    const turns=Math.hypot(V(0),V(1))/2*clamp((Math.hypot(R(0),R(1))-need)/.16,0,1),both1=Math.abs(V(2))/2*1.15*clamp((R(2)-need)/.16,0,1),both2=me.shove>0?0:both1,beat=Math.max(turns,both2);
     me.beat=(me.beat||0)+(beat-(me.beat||0))*(1-Math.exp(-dt*(beat>(me.beat||0)?9:3.2)));
     if(ground&&!wall&&me.beat>.42&&!backOK){const want=Math.min(me.beat*2.3,CFG.maxSpeed),cur=dot(v,ff);if(want>cur){v=add(v,mul(ff,(want-cur)*(1-Math.exp(-dt*7))));drive=true}}}
   me.rest=touch.length>1&&still===touch.length?(me.rest||0)+dt:0;      // both hands planted for a moment = stop
@@ -708,10 +721,20 @@ const slack=(i,z,dt)=>{if($('dep').value==='0')return 0;let q=filt.lazy[i];if(q=
 let floorFix=0,fLo=0,fHi=0;
 function applyCam(dt){
   if(!raw?.S||!cal)return;const g=+$('reach').value,far=clamp(g*CFG.maxReach,1.5,4),SMO=+$('smo').value,SM1=.7+SMO*.9;
+  /* a jump is a sharp shove with both hands: fast, together, and far enough. Everything gentler is running */
+  const dv=[0,1].map(i=>raw.v[i][1]),dy=[0,1].map(i=>raw.h[i][1]-cal.h[i][1]-floorFix);me.shove=Math.max(0,(me.shove||0)-dt);
+  me.peak=[0,1].map(i=>dv[i]>-.25?dy[i]:Math.max(me.peak?.[i]??dy[i],dy[i]));                              // where this downward move started
+  me.clk=(me.clk||0)+dt;const both=(dv[0]+dv[1])/2;if(both>-.08)me.armed=true;if(both<-.35&&me.armed){me.armed=false;me.gap=me.clk-(me.lastDown??-9);me.lastDown=me.clk}
+  const need=CFG.jumpAt*(me.gap<1.15?1.9:1);                                                          // in the middle of steady pumping it takes a much sharper shove
+  me.fast=me.fast||[-9,-9];const drop=i=>me.peak[i]-dy[i];
+  for(let i=0;i<2;i++)if(dv[i]<-need&&drop(i)>.05)me.fast[i]=me.clk;                                      // cameras lose a hand now and then, so the two hands may be a moment apart
+  const one=[0,1].some(i=>me.clk-me.fast[i]<.02&&me.clk-me.fast[1-i]<.2),solo=[0,1].some(i=>dv[i]<-need*1.25&&drop(i)>.08&&NOW-raw.t[1-i]>110&&dv[1-i]<-.2);
+  if((one||solo)&&!me.jumped){me.shove=.42;me.jumped=true}if(both>-.1)me.jumped=false;
+  me.arm=[0,1].map(i=>[dy[i],raw.h[i][2]]);
   for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*.6,.03,.08),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,.12)+T,.12)*CFG.lead,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*ah,-.13,.13),T*SM1,(.012+.05*SMO)*(k===2?1.25:1),dt));   // where the hand is now, not where the camera last saw it
     h.lost=seen[i]||raw.ok?.[i]?0:(h.lost||0)+dt;const down=r[1]-c[1]-floorFix;h.dn=down;
     if(h.lost>.5)h.want=[i?.45:-.45,-.35,.4];                  // really can't tell where this arm is: relax it
-    else if(!h.lost)h.want=[clamp(r[0]*g*.9,-far,far),clamp(CFG.floorAt+down*g*(down<0?1.2:1),-1.15,far),clamp(.62+slack(i,r[2]-c[2],dt)*g,-.35,far+.2)]}
+    else if(!h.lost)h.want=[clamp(r[0]*g*.9,-far,far),clamp(CFG.floorAt+down*g*(down<0?1.2:1),me.shove>0?-1.15:CFG.floorAt-.13,far),clamp(.62+slack(i,r[2]-c[2],dt)*g,-.35,far+.2)]}
   /* the ground follows you: if you slouch or lean until your strokes float above the snow (or never lift off it), it slides to fit */
   const L0=me.hands[0],R0=me.hands[1],lo=Math.min(L0.dn,R0.dn),hi=Math.max(L0.dn,R0.dn),busy=Math.abs(L0.u[2]-R0.u[2])+Math.abs(L0.u[1]-R0.u[1])>.9&&!me.lift&&!L0.rope&&!R0.rope;
   fLo=Math.min(lo,fLo+dt*.05);fHi=Math.max(hi,fHi-dt*.05);
