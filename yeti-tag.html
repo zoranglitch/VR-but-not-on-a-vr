@@ -16,7 +16,6 @@ canvas#gl{touch-action:none;position:fixed;inset:0;width:100%;height:100%;displa
 #top{position:absolute;top:18px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 2px 8px #0a1430}
 #clock{font-size:44px;font-variant-numeric:tabular-nums}
 #role{font-size:22px;color:var(--ice)}
-#flakes{font-size:14px;color:#dff1ff}
 #role.it{color:var(--hot)}
 #camBox{position:absolute;left:18px;top:18px;width:210px;border-radius:12px;overflow:hidden;background:#0a1430;border:2px solid #37507f}
 #camBox canvas{display:block;width:100%}
@@ -82,7 +81,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
 <canvas id="gl"></canvas>
 <div id="hud" class="hide">
   <div id="flash"></div>
-  <div id="top"><div id="clock" class="big">2:00</div><div id="role" class="big">Run!</div><div id="flakes"></div></div>
+  <div id="top"><div id="clock" class="big">2:00</div><div id="role" class="big">Run!</div></div>
   <div id="toast" class="big"></div>
   <div id="turn" class="big"></div>
   <div id="camBox"><canvas id="cam" width="320" height="240"></canvas><div id="cm"><span>Left</span><i><b></b></i><span></span><span>Right</span><i><b></b></i><span></span></div><div id="camMsg"></div></div>
@@ -112,6 +111,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
     <label for="nb">Computer yetis</label><input id="nb" type="range" min="0" max="7" step="1" value="7">
     <label for="diff">Yeti speed</label><select id="diff"><option value="2.1">Sleepy</option><option value="2.8" selected>Awake</option><option value="3.8">Hungry</option></select>
     <label for="tq">Tracking</label><select id="tq"><option value="lite" selected>Smoothest</option><option value="full">Most accurate body (needs a fast computer)</option></select>
+    <label for="gfx">Graphics</label><select id="gfx"><option value="auto" selected>Automatic: lowers itself if it lags</option><option value="fast">Fastest: for slow computers</option><option value="nice">Prettiest: for fast computers</option></select>
     <label for="dep">Hand distance</label><select id="dep"><option value="1" selected>On: reach forward and back</option><option value="0">Off: hands stay at one distance</option></select>
     <label for="easy">Running</label><select id="easy"><option value="1" selected>Easy: swinging your arms runs</option><option value="0">Real: only ground pushes count</option></select>
     <label for="smo">Arm smoothing</label><input id="smo" type="range" min="0" max="1" step=".05" value=".2" title="Left: least delay. Right: smoothest">
@@ -124,7 +124,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
   <p class="small">Camera: push off the ground to run, and pull down on walls and trees to climb. To jump, shove both hands down fast. Make a fist to grab a rope, vine or prop. Pull down hand over hand to climb a rope, or open your hand mid-swing to throw a prop. Turn your head to steer: the further you turn it, the faster you spin, up to the head turn limit in Settings. C resets your floor height. Your video is processed on this device and never sent to other players.</p>
   <p class="small">Keyboard: mouse looks, W/S swing your arms, Space jumps, hold E facing a wall or tree to climb. Hold a mouse button to grab a rope, vine or prop, and let go to throw. On a rope, W climbs up, S goes down, Q swings, and Space leaps off.</p>
   <p class="small">Phone or tablet: left thumb moves, right thumb looks. Push into a wall to climb it. Grab picks up a prop or rope, tap it again to throw or let go. On a rope, push the stick up to climb.</p>
-  <p class="small">All: V turns your microphone on or off in a room, Esc pauses. You start in the old windmill: jump onto the glowing millstone and the whirlwind lifts you to Cloud Tops. Glowing tunnels in the forest walls lead to the other maps. Touch a stand in Mitten Market to buy or wear something with the snowflakes you earn.</p></details>
+  <p class="small">All: V turns your microphone on or off in a room, Esc pauses. You start in the old windmill: jump onto the glowing millstone and the whirlwind lifts you to Cloud Tops. Glowing tunnels in the forest walls lead to the other maps.</p></details>
 </div></div>
 
 <div id="cal" class="screen hide"><div class="panel">
@@ -194,29 +194,28 @@ const flat=(v,n)=>sub(v,mul(n,dot(v,n))), mix=(a,b,k)=>add(a,mul(sub(b,a),k));
 /* ================= SHAPES (unit size, position+normal) ================= */
 function tri(o,a,b,c,na,nb,nc){const n=na?null:norm(cross(sub(b,a),sub(c,a)));o.push(a,na||n,b,nb||n,c,nc||n)}
 function boxG(){const o=[];for(let ax=0;ax<3;ax++)for(const s of[-.5,.5]){const u=(ax+1)%3,v=(ax+2)%3,q=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(k=>{const p=[0,0,0];p[ax]=s;p[u]=k[0];p[v]=k[1];return p}),n=[0,0,0];n[ax]=s*2;tri(o,q[0],q[1],q[2],n,n,n);tri(o,q[0],q[2],q[3],n,n,n)}return o}
-function sphG(w=14,h=9){const o=[],P=(i,j)=>{const a=i/w*Math.PI*2,b=j/h*Math.PI;return[Math.sin(b)*Math.cos(a),Math.cos(b),Math.sin(b)*Math.sin(a)]};
-  for(let i=0;i<w;i++)for(let j=0;j<h;j++){const a=P(i,j),b=P(i+1,j),c=P(i+1,j+1),d=P(i,j+1);tri(o,a,b,c,a,b,c);tri(o,a,c,d,a,c,d)}return o}
+function sphG(w=14,h=9,clean){const o=[],P=(i,j)=>{const a=i/w*Math.PI*2,b=j/h*Math.PI;return[Math.sin(b)*Math.cos(a),Math.cos(b),Math.sin(b)*Math.sin(a)]};
+  for(let i=0;i<w;i++)for(let j=0;j<h;j++){const a=P(i,j),b=P(i+1,j),c=P(i+1,j+1),d=P(i,j+1);if(!clean||j)tri(o,a,b,c,a,b,c);if(!clean||j<h-1)tri(o,a,c,d,a,c,d)}return o}
 function cylG(top=1,n=12){const o=[];for(let i=0;i<n;i++){const a=i/n*Math.PI*2,b=(i+1)/n*Math.PI*2,A=[Math.cos(a),Math.sin(a)],B=[Math.cos(b),Math.sin(b)],
   p=[A[0],-.5,A[1]],q=[B[0],-.5,B[1]],r=[B[0]*top,.5,B[1]*top],s=[A[0]*top,.5,A[1]*top],k=1-top,na=norm([A[0],k,A[1]]),nb=norm([B[0],k,B[1]]);
   tri(o,p,q,r,na,nb,nb);if(top)tri(o,p,r,s,na,nb,na);const D=[0,-1,0],U=[0,1,0];tri(o,[0,-.5,0],p,q,D,D,D);if(top)tri(o,[0,.5,0],s,r,U,U,U)}return o}
 const G={box:boxG(),sph:sphG(),cyl:cylG(),cone:cylG(0,9)};
 
 /* ================= THE MAP ================= */
-/* Five maps in one world. The forest is the middle and a tunnel leads out of each side.
+/* Five maps in one world. The forest is the middle and tunnels lead out of three sides.
    fog/top/lo/hi are colors, sun is sunlight strength, thick is fog, bits is the drifting snow, dust or sparks. */
 const AREAS=[
   {name:'Frost Hollow',x:0,z:0,g:1,   env:{fog:[.42,.5,.72],hz:[.55,.55,.74],top:[.06,.1,.27],lo:[.24,.25,.42],hi:[.42,.52,.78],sun:[1.05,.72,.5],bits:[.95,.98,1],o:[.013,1,1,.7]}},
   {name:'Red Canyon',  x:0,z:-88,a:50,g:1, env:{fog:[.88,.6,.45],hz:[.98,.7,.5],top:[.3,.42,.7],lo:[.4,.24,.24],hi:[.55,.5,.6],sun:[1.15,.88,.62],bits:[1,.8,.6],o:[.012,0,0,.25]}},
   {name:'Crystal Caves',x:60,z:0,g:1, env:{fog:[.09,.07,.2],hz:[.1,.08,.2],top:[.03,.02,.08],lo:[.5,.36,.82],hi:[.72,.68,1.15],sun:[0,0,0],bits:[.5,1,.95],o:[.026,0,0,.45]}},
   {name:'Lantern City',x:0,z:60,g:1,  env:{fog:[.16,.17,.34],hz:[.4,.28,.45],top:[.04,.05,.16],lo:[.36,.3,.5],hi:[.55,.56,.85],sun:[.5,.45,.62],bits:[1,.8,.5],o:[.014,0,1,.3]}},
-  {name:'Mitten Market',x:-60,z:0,g:1,env:{fog:[.3,.2,.24],hz:[.5,.3,.3],top:[.09,.07,.17],lo:[.46,.32,.36],hi:[.66,.52,.56],sun:[.62,.44,.32],bits:[1,.95,.9],o:[.013,0,1,.4]}},
   {name:'Cloud Tops',  x:0,z:0,y:40,g:.38,env:{fog:[.78,.85,.98],hz:[1,.84,.85],top:[.35,.55,.92],lo:[.42,.42,.62],hi:[.5,.56,.76],sun:[.46,.36,.28],bits:[1,1,1],o:[.009,0,0,.5]}}];
 AREAS.forEach(a=>{a.sol=[];a.a=a.a||CFG.arena;a.m=a.a/22});
 /* Drafts: columns of wind between the forest and the clouds. The windmill's whirlwind goes up, the other one brings you down */
 const SKY=40,DRAFT=[{x:-15.5,z:15.5,r:1.45,up:true},{x:0,z:15,r:1.6,up:false}];
 const inDraft=(p,m=0)=>DRAFT.find(d=>Math.hypot(p[0]-d.x,p[2]-d.z)<d.r+m);
 const floorAt=p=>p[1]>36?(inDraft(p,.1)?-1e3:SKY):areaOf(p)===1?-DEEP:0;
-const areaOf=p=>p[1]>36?5:p[2]<-30?1:p[2]>30?3:p[0]>30?2:p[0]<-30?4:0;
+const areaOf=p=>p[1]>36?4:p[2]<-30?1:p[2]>30?3:p[0]>30?2:0;
 const near=p=>AREAS[areaOf(p)].sol, gravAt=p=>CFG.gravity*AREAS[areaOf(p)].g;
 let solids=AREAS[0].sol,stat=[],OX=0,OZ=0,OY=0,TOP=[.7,.78,.9];         // where the builder is working, and its color for tops
 const inArea=i=>{solids=AREAS[i].sol;OX=AREAS[i].x;OZ=AREAS[i].z;OY=AREAS[i].y||0};
@@ -244,7 +243,8 @@ function tree(x,z,r,h,plat){cyl(x,0,z,r,h,BARK);
   for(let i=0;i<3;i++){const w=(2.7-i*.7)*(r+.45);bake('cone',[x,h+.7+i*1.25,z],i,[w,2.2,w],PINE,.12);bake('cone',[x,h+1.32+i*1.25,z],i,[w*.5,1.1,w*.5],SNOW,.03)}
   if(plat)cyl(x,plat,z,r+1.5,.35,WOOD,true,true)}
 { const A=CFG.arena;
-  ground(SNOW);walls(ICE,[0,1,2,3]);
+  ground(SNOW);walls(ICE,[0,1,2,3]);{const s=seed,w=CFG.arena*2/9+.6;box(-CFG.arena-1.4,0,0,3,4.52,w,ICE,0,false);seed=s}                    // the west side is closed. Putting the seed back keeps the rest of the forest exactly as it was
+
   box(0,0,0,8,2.3,8,ROCK,.3);box(5.6,0,2.4,3,1.15,3,ROCK,.3);box(-5.2,0,-3,2.8,1.15,2.8,ROCK,.3);
   box(0,2.3,0,1.6,1.5,1.6,ICE,.8);
   tree(-10,-9,.6,8,3.6);tree(-4,-13,.55,7,0);tree(-15,-3,.6,8,3.6);tree(10,-10,.65,8.5,3.4);tree(15,-5,.5,7,0);
@@ -333,7 +333,7 @@ function face(P,col){const n=norm(cross(sub(P[1],P[0]),sub(P[2],P[0])));for(cons
   for(const[x,z,y]of[[-8,-10,2.4],[7,-10,2.8],[9.5,3,2.3],[-10.5,3,2.3],[-5,13,2.8]]){box(x,y,z,1.7,.16,2.6,[.8,.35,.38],0,false);solids.at(-1).pass=true}}
 /* ---- Cloud Tops ---- low gravity */
 const LOW=stat;stat=[];
-{ inArea(5);TOP=[1,.98,1.02];const W=[.93,.94,1.02],PK=[1.02,.8,.88],BL=[.7,.82,1.05];ground([.92,.94,1.03]);walls(W,[],4,8);
+{ inArea(4);TOP=[1,.98,1.02];const W=[.93,.94,1.02],PK=[1.02,.8,.88],BL=[.7,.82,1.05];ground([.92,.94,1.03]);walls(W,[],4,8);
   for(const d of DRAFT){bake('cyl',[d.x,.03,d.z],0,[d.r+.05,.05,d.r+.05],d.up?[.45,.75,.95]:[.25,.38,.7],0);for(let i=0;i<16;i++){const a=i/16*6.2832;bake('sph',[d.x+Math.cos(a)*(d.r+.4),.06,d.z+Math.sin(a)*(d.r+.4)],0,[.42,.26,.42],i%2?W:d.up?BL:PK,.02)}}
   const puff=(x,z,y,r,c)=>{solids.push({t:1,x:OX+x,z:OZ+z,r,y0:OY+y,y1:OY+y+.5,pass:true});for(let i=0;i<7;i++){const a=i*.9;bake('sph',[x+Math.cos(a)*r*.62,y+.08,z+Math.sin(a)*r*.62],0,[r*.46,.42,r*.46],c,.03)}bake('cyl',[x,y+.3,z],0,[r*.95,.4,r*.95],c,.02)};
   [[-6,-5,1.6,2.2,PK],[4,-8,2.8,2,BL],[10,-2,4,2.4,W],[7,7,5.4,2.1,PK],[-2,10,6.6,2.3,BL],[-10,6,7.8,2.2,W],[-12,-3,9,2.4,PK],[-4,-12,9.8,2,BL],[5,-14,8.4,2.2,W],[14,-11,6.4,2.4,PK],[16,8,3,2,BL],[-9,12,4.4,2,PK],[-16,-14,3.6,2.4,W],[0,0,4.4,1.8,W],[1,-3,11,2.6,PK],[12,16,7.4,2.2,W],[7,-1,2.2,1.8,BL]].forEach(a=>puff(...a));
@@ -341,24 +341,10 @@ const LOW=stat;stat=[];
   for(let i=0;i<26;i++)bake('sph',[sr(-21,21),0,sr(-21,21)],0,[sr(.8,2),sr(.15,.4),sr(.8,2)],W,.02);
   [[1.5,.45,.45],[1.5,.95,.4],[.5,1.4,.6],[.45,.8,1.6]].forEach((c,j)=>{for(let i=0;i<22;i++){const a=i/21*Math.PI,q=9-j*.45;bake('box',[-18+j*.01,Math.sin(a)*q-.3,Math.cos(a)*q],0,[.5,.5,1.5],c,0)}})}
 const HIGH=stat;stat=LOW;OY=0;
-/* ---- Mitten Market ---- knitted awnings, giant yarn balls, and stands where you buy hats and scarves with snowflakes */
-const SHOP=[];
-{ inArea(4);const WL=[.5,.33,.36],YR=[[.86,.36,.4],[.95,.72,.32],[.36,.62,.72],[.62,.46,.78],[.5,.72,.45]];TOP=[.82,.8,.9];ground([.62,.55,.62]);walls(WL,[3],7,11);
-  for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)if((i+j)%2)bake('box',[i*5.6,.02,j*5.6],0,[5.2,.05,5.2],[.7,.61,.66],.05);
-  const yarn=(x,z,r,c)=>{solids.push({t:1,x:OX+x,z:OZ+z,r:r*.86,y0:0,y1:r*1.75});bake('sph',[x,r*.95,z],0,[r,r,r],c,.03);for(let k=0;k<5;k++){const a=k*.63+x;for(let q=0;q<14;q++){const u=q/14*6.2832,v=(q+1)/14*6.2832,P=t=>[x+Math.cos(t)*Math.cos(a)*r,r*.95+Math.sin(t)*r,z+Math.cos(t)*Math.sin(a)*r],m=mix(P(u),P(v),.5);bake('sph',m,0,[r*.17,r*.17,r*.17],mul(c,k%2?1.12:.82),.02)}}};
-  yarn(-9,-9,2.4,YR[0]);yarn(10,9,2,YR[2]);yarn(-13,11,1.7,YR[1]);yarn(4,-15,1.5,YR[3]);yarn(-3,14.5,1.3,YR[4]);yarn(15,-14,1.8,YR[1]);yarn(-18,-2,1.5,YR[2]);
-  const stall=(x,z,yaw,c)=>{const cs=Math.cos(yaw),sn=Math.sin(yaw),at=(u,w)=>[x+cs*u+sn*w,z-sn*u+cs*w];for(const u of[-2.3,2.3])for(const w of[-1.1,1.1]){const p=at(u,w);cyl(p[0],0,p[1],.1,3,WOOD,false)}
-    const b=at(0,-1);box(b[0],0,b[1],4.6,2.6,.25,mul(WL,.8),yaw,false);for(let k=0;k<6;k++){const p=at(-2.25+k*.9,0);bake('box',[p[0],3.12,p[1]],yaw,[.9,.14,3],k%2?c:[.95,.92,.88],.03)}const t=at(0,0);solids.push({t:0,c:[OX+t[0],3.12,OZ+t[1]],h:[2.7,.08,1.5],cs,sn,pass:true});return at};
-  const ITEMS=[['hat',1,'Bobble hat',30],['hat',2,'Party cone',45],['hat',3,'Earmuffs',60],['hat',4,'Flower crown',80],['hat',5,'Chef hat',110],['hat',6,'Star halo',200],['sc',8,'Mint scarf',25],['sc',9,'Midnight scarf',40],['sc',10,'Glow scarf',150]];let n=0;
-  for(const[x,z,yaw,c]of[[0,-9,0,YR[0]],[-10,1,Math.PI/2,YR[3]],[0,9.5,Math.PI,YR[2]]]){const at=stall(x,z,yaw,c);for(let k=-1;k<=1;k++){const p=at(k*1.5,.35),q=ITEMS[n++];cyl(p[0],0,p[1],.36,.75,[.86,.8,.76],false);bake('cyl',[p[0],.78,p[1]],0,[.42,.08,.42],c,0);SHOP.push({p:[OX+p[0],1.02,OZ+p[1]],kind:q[0],id:q[1],name:q[2],cost:q[3],yaw:yaw})}}
-  cyl(6,0,0,1.5,.5,[.5,.48,.55],false);for(let i=0;i<5;i++)bake('cone',[6+Math.cos(i*1.26)*.45,.95,Math.sin(i*1.26)*.45],i,[.35,1-.1*i,.35],i%2?[2.2,1.3,.4]:[2.1,.8,.3],.1);
-  for(const[x,z]of[[-5,-3.5],[5,-6],[-5,6],[12,3],[-14,-14],[16,3.5],[-15,6.5]]){cyl(x,0,z,.1,3.3,[.3,.22,.24],false);bake('sph',[x,3.5,z],0,[.3,.34,.3],[2,1.35,.75],0)}
-  for(const[x,z,h,w]of[[-16,-16,2.2,3],[-13,-13,1.2,2],[17,16,2.6,3.2],[13.5,17,1.3,2],[16,-7,1.6,2.2],[-17,17,2.4,3]])box(x,0,z,w,h,w,YR[Math.abs(x|0)%5],x*.3);
-  for(const[x,z,l]of[[-3.6,-9.6,2.3],[3.6,9.6,2.3],[-6,-13,6.5],[8,14,6.5]]){if(l>3){cyl(x,0,z,.14,7.4,WOOD,false);box(x+.8,7.2,z,1.9,.2,.3,WOOD,0,false);hang(x+1.5,7.1,z,l,false)}}}
 /* ---- tunnels: solid for both maps they join ---- */
 const GATES=[];
 { OX=OZ=0;const list=[];
-  [[1,0,-1],[2,1,0],[3,0,1],[4,-1,0]].forEach(([to,dx,dz])=>{solids=[];const X=dx*30,Z=dz*30,al=dx?1:0,c=[null,[2,.9,.45],[1.7,.7,2],[2,1.6,.7],[2,.95,1.1]][to],C=mul(AREAS[to].env.lo,1.25);TOP=C;
+  [[1,0,-1],[2,1,0],[3,0,1]].forEach(([to,dx,dz])=>{solids=[];const X=dx*30,Z=dz*30,al=dx?1:0,c=[null,[2,.9,.45],[1.7,.7,2],[2,1.6,.7]][to],C=mul(AREAS[to].env.lo,1.25);TOP=C;
     bake('box',[X,-.49,Z],0,al?[18,1,5]:[5,1,18],C,0);
     for(const s of[-1,1])box(X+(al?0:s*2.65),0,Z+(al?s*2.65:0),al?18:1,4.6,al?1:18,C);
     box(X,4.1,Z,al?18:6.3,.5,al?6.3:18,C);
@@ -369,13 +355,12 @@ const GATES=[];
     if(to===1){TOP=[.93,.62,.42];slab(-4.5,1.6,.7,[.62,.27,.22]);slab(0,2.2,1.3,[.75,.36,.24]);slab(4.5,1.6,.7,[.62,.27,.22])}                   // canyon: hop the rockfall
     if(to===2){const R=[.36,.32,.55];post(-5,-1.2,.6,R);post(-1.7,1.2,.6,R);post(1.7,-1.2,.6,R);post(5,1.2,.6,R)}                              // caves: weave between the pillars
     if(to===3){TOP=[.5,.36,.28];slab(-3,3,.9,WOOD);slab(3,3,.9,WOOD);for(const w of[-1.7,1.7])post(0,w,.16,[.16,.16,.24])}                          // city: crate to crate
-    if(to===4){TOP=[.82,.8,.9];const Y=[[.86,.36,.4],[.95,.72,.32],[.36,.62,.72]];[[-4,-1.15],[0,1.15],[4,-1.15]].forEach(([u,w],k)=>{const[x,z]=at(u,w);cyl(x,0,z,.75,.85,Y[k],true)})}      // market: hop the bobbins
     list.push([to,solids])});
   for(const[to,q]of list){AREAS[0].sol.push(...q);AREAS[to].sol.push(...q)}}
-GATES.push({p:[DRAFT[0].x,3,DRAFT[0].z],name:'Cloud Tops',from:0},{p:[DRAFT[1].x,SKY+2.2,DRAFT[1].z],name:'Frost Hollow',from:5});
+GATES.push({p:[DRAFT[0].x,3,DRAFT[0].z],name:'Cloud Tops',from:0},{p:[DRAFT[1].x,SKY+2.2,DRAFT[1].z],name:'Frost Hollow',from:4});
 /* safety net: nobody can leave the maps and tunnels */
-const ZONES=[...AREAS.slice(0,5).map(a=>[a.x,a.z,a.a+.2,a.a+.2]),[0,-30,2.15,9.5],[0,30,2.15,9.5],[30,0,9.5,2.15],[-30,0,9.5,2.15]];
-function keepIn(q){if(q[1]>36){const a=AREAS[5],w=a.a+.2;return[clamp(q[0],a.x-w,a.x+w),Math.min(q[1],SKY+16),clamp(q[2],a.z-w,a.z+w)]}
+const ZONES=[...AREAS.slice(0,4).map(a=>[a.x,a.z,a.a+.2,a.a+.2]),[0,-30,2.15,9.5],[0,30,2.15,9.5],[30,0,9.5,2.15]];
+function keepIn(q){if(q[1]>36){const a=AREAS[4],w=a.a+.2;return[clamp(q[0],a.x-w,a.x+w),Math.min(q[1],SKY+16),clamp(q[2],a.z-w,a.z+w)]}
   let b=null,bd=1e9;for(const[x,z,w,d]of ZONES){const X=clamp(q[0],x-w,x+w),Z=clamp(q[2],z-d,z+d),e=(X-q[0])**2+(Z-q[2])**2;if(e<bd){bd=e;b=[X,Math.min(q[1],areaOf(q)===1?28:q[1]>14&&inDraft(q,1.5)?99:16),Z];if(!e)break}}return b}
 /* distance from a point to a solid, with outward normal */
 function dist(s,p){
@@ -422,7 +407,7 @@ function reachTo(T){const a=sweep(me.p,T).p,e=len(sub(a,T));if(e<.12)return{p:a,
   const up=sweep(me.p,add(me.p,[0,.65,0])).p,b=sweep(up,T).p,f=len(sub(b,T));return f<e?{p:b,e:f}:{p:a,e}}
 /* wind carries you: up out of the windmill, or gently down from the clouds */
 function drafts(dt){const p=me.p,d=inDraft(p);me.wind=0;if(!d||me.hands.some(h=>h.rope))return;const k=1-Math.exp(-dt*4.5),pull=(vy,c)=>{me.v=[me.v[0]+((d.x-p[0])*c-me.v[0])*k,me.v[1]+(vy-me.v[1])*k+gravAt(p)*dt,me.v[2]+((d.z-p[2])*c-me.v[2])*k];me.wind=1};
-  if(d.up){if(p[1]<.75)return;if(p[1]<SKY+1.6)pull(p[1]<6?6.5:15,2.4);else{const o=norm([AREAS[5].x-d.x,0,AREAS[5].z-d.z]);me.v=[o[0]*4.6,Math.max(me.v[1]*.6,2.6),o[2]*4.6];me.wind=1}}
+  if(d.up){if(p[1]<.75)return;if(p[1]<SKY+1.6)pull(p[1]<6?6.5:15,2.4);else{const o=norm([AREAS[4].x-d.x,0,AREAS[4].z-d.z]);me.v=[o[0]*4.6,Math.max(me.v[1]*.6,2.6),o[2]*4.6];me.wind=1}}
   else if(p[1]>SKY-3)pull(-7,2.6);else if(p[1]>2.2)pull(p[1]>9?-12:-3.4,2);
   if(!me.gust){me.gust=1;blip(180,520,.7,.12,'triangle')}clearTimeout(me.gt);me.gt=setTimeout(()=>me.gust=0,900)}
 const p0Draft=()=>me.p[1]<3&&inDraft(me.p,1.7)?.up;                       // no automatic hop onto the millstone: flying up is your choice
@@ -560,7 +545,7 @@ const KIND={snowball:{r:.14},pinecone:{r:.13},gift:{r:.2},lantern:{r:.17},stick:
 const props=[];let puffs=[];
 for(const[k,x,y,z]of[['snowball',-.8,1,12],['snowball',.2,1,11.6],['gift',1.2,1,12.2],['snowball',-7,1,-6],['snowball',9,1,5],['snowball',-13,1,3],['snowball',14,1,-13],['snowball',2,4,2.6],['snowball',-10.9,5,-8],
   ['pinecone',-4,1,10],['pinecone',7,1,-9],['pinecone',-15,1,-12],['pinecone',14,1,7],['gift',-2.6,4,-2],['gift',-8,6,11.8],['gift',11.9,5,9.6],['lantern',5.6,3,2.4],['lantern',-9,1,6],['lantern',9,1,-7],['stick',-2,1,14.5],['stick',10,1,12],['stick',-12,1,-5],
-  ...[[1,-3,2,-45],[2,52,2,3],[3,3,2,51],[4,-52,2,3],[5,2,42,3]].flatMap(([a,x,y,z])=>[['snowball',x,y,z],['snowball',x+1.2,y,z-1],['snowball',AREAS[a].x+4,(AREAS[a].y||0)+2,AREAS[a].z+11],['pinecone',AREAS[a].x-3,(AREAS[a].y||0)+2,AREAS[a].z+3],['gift',AREAS[a].x+8,(AREAS[a].y||0)+9,AREAS[a].z-13],['lantern',AREAS[a].x-10,(AREAS[a].y||0)+8,AREAS[a].z-14],['stick',AREAS[a].x-2,(AREAS[a].y||0)+2,AREAS[a].z-6]])])
+  ...[[1,-3,2,-45],[2,52,2,3],[3,3,2,51],[4,2,42,3]].flatMap(([a,x,y,z])=>[['snowball',x,y,z],['snowball',x+1.2,y,z-1],['snowball',AREAS[a].x+4,(AREAS[a].y||0)+2,AREAS[a].z+11],['pinecone',AREAS[a].x-3,(AREAS[a].y||0)+2,AREAS[a].z+3],['gift',AREAS[a].x+8,(AREAS[a].y||0)+9,AREAS[a].z-13],['lantern',AREAS[a].x-10,(AREAS[a].y||0)+8,AREAS[a].z-14],['stick',AREAS[a].x-2,(AREAS[a].y||0)+2,AREAS[a].z-6]])])
   props.push({k,i:props.length,own:0,r:KIND[k].r,home:[x,y,z],col:k==='gift'?[[.86,.25,.3],[.25,.6,.45],[.35,.45,.9],[.8,.45,.75]][props.length%4]:null});
 function resetProp(o){o.p=[...o.home];o.v=[0,0,0];o.w=[0,0,0];o.R=[[1,0,0],[0,1,0],[0,0,1]];o.held=false;o.sleep=false;o.gone=0;o.hot=false;o.pp=null}
 props.forEach(resetProp);
@@ -574,7 +559,7 @@ function stepProps(dt){
     o.v[1]-=gravAt(o.p)*dt;const sp=len(o.v),x=resolve(add(o.p,mul(o.v,dt)),o.r);o.p=x.p;
     const w=len(o.w);if(w>.01){const a=mul(o.w,1/w),c=Math.cos(w*dt),n=Math.sin(w*dt);o.R=o.R.map(v=>add(add(mul(v,c),mul(cross(a,v),n)),mul(a,dot(a,v)*(1-c))));o.R[0]=norm(o.R[0]);o.R[1]=norm(flat(o.R[1],o.R[0]));o.R[2]=cross(o.R[0],o.R[1])}
     if(sp>3)for(const b of bots)if(!b.off&&len(sub(b.p,o.p))<.5+o.r||len(sub(add(b.p,[0,.5,0]),o.p))<.36+o.r){
-      if(net.up)net.send({t:'bonk',s:b.id,v:q3(o.v)});else{bonked(b.id,o.v);if(b.remote)net.to(b.id,{t:'bonk',s:b.id,v:q3(o.v)})}bonks++;earn(3);toast('Bonked '+b.name+'!');sting(330);if(o.k==='snowball'){burst(o)}else o.v=mul(o.v,-.3);break}
+      if(net.up)net.send({t:'bonk',s:b.id,v:q3(o.v)});else{bonked(b.id,o.v);if(b.remote)net.to(b.id,{t:'bonk',s:b.id,v:q3(o.v)})}bonks++;toast('Bonked '+b.name+'!');sting(330);if(o.k==='snowball'){burst(o)}else o.v=mul(o.v,-.3);break}
     if(o.gone>0)continue;
     if(x.n){const k=dot(o.v,x.n);if(k<0){if(o.k==='snowball'&&k<-7){burst(o);continue}o.v=sub(o.v,mul(x.n,k*(k<-1.2?1.35:1)))}
       const fr=Math.exp(-(o.k==='gift'?5:2.2)*dt);o.v[0]*=fr;o.v[2]*=fr;o.w=mul(cross(x.n,o.v),1/o.r);if(x.n[1]>.6&&len(o.v)<.12)o.sleep=true}}
@@ -602,7 +587,7 @@ let my=0,ent=[],bots=[],it=Array(N).fill(false),gm='inf',cool=0,botSpeed=3.5,cau
 /* 8 slots. Slot `my` is you, every other slot is a computer yeti, a friend, or empty (off). */
 const posOf=i=>i===my?me.p:ent[i].p, here=i=>i===my||!ent[i].off, nameOf=i=>i===my?'You':ent[i].name;
 const HOMES=[[-12,-14],[12,-14],[0,-11],[-18,-7],[18,-8],[-7,7],[8,6],[4,-19]];
-function newBot(id){const[x,z]=HOMES[(id+7)%8];return{id,name:NAMES[(id+6)%7],col:COL[(id+6)%7],p:[x,.5,z],v:[0,0,0],yaw:0,t:rnd(.5),air:0,side:1,sideT:0,climb:Math.random()<.5,leap:2,ph:0,stun:0,away:0,area:0,hat:(id*3+1)%7,sc:-1,off:false,remote:false,hands:null}}
+function newBot(id){const[x,z]=HOMES[(id+7)%8];return{id,name:NAMES[(id+6)%7],col:COL[(id+6)%7],p:[x,.5,z],v:[0,0,0],yaw:0,t:rnd(.5),air:0,side:1,sideT:0,climb:Math.random()<.5,leap:2,ph:0,stun:0,away:0,area:0,hat:(id*3+1)%7,off:false,remote:false,hands:null}}
 function fillSlots(){ent=[];for(let i=0;i<N;i++)ent[i]=i===my?null:(ent[i]||newBot(i));bots=ent.filter(Boolean);setBots()}
 function setBots(){let free=+$('nb').value;for(const b of bots)if(!b.remote){const on=free-->0;if(on&&b.off)Object.assign(b,newBot(b.id));b.off=!on}}
 const pickIt=()=>{it=Array(N).fill(false);const c=[...Array(N).keys()].filter(i=>here(i)&&(net.on||i!==my));if(c.length&&(net.on?c.length>1:true))it[c[Math.floor(rnd(c.length))]]=true;cool=3};
@@ -638,7 +623,7 @@ function tag(from,to){            // only the host (or solo player) decides tags
   net.send({t:'tag',f:from,o:to});tagged(from,to)}
 function tagged(from,to){
   if(to===my){tagsOnMe++;if(caughtAt===null)caughtAt=CFG.round-left;toast(gm==='tag'?'You’re it!':'You’re infected!');flash=1;sting(160)}
-  else if(from===my){myTags++;earn(10);toast('Tagged '+nameOf(to)+'!');sting(520)}else if(gm==='inf')blip(260,180,.15,.08)}
+  else if(from===my){myTags++;toast('Tagged '+nameOf(to)+'!');sting(520)}else if(gm==='inf')blip(260,180,.15,.08)}
 let myStun=0;
 function stepTags(dt){cool-=dt;if(cool>0)return;
   for(let i=0;i<N;i++){if(!it[i]||!here(i)||(i===my?myStun:ent[i].stun)>0)continue;const E=ent[i];
@@ -672,7 +657,7 @@ async function startCam(){
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('This page can’t use the camera here. Open the file in Chrome or Edge, or host it on an https site such as GitHub Pages.');
   if(!stream){try{stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:PHONE?480:640},height:{ideal:PHONE?360:480},frameRate:{ideal:PHONE?30:60},facingMode:'user'},audio:false})}
     catch(e){throw new Error(e.name==='NotAllowedError'?'The camera was blocked. Allow it from the icon in your address bar, then try again.':e.name==='NotFoundError'?'No camera found. Plug one in, or play with the keyboard.':'The camera wouldn’t start. Close other apps that are using it, then try again.')}
-    vid.srcObject=stream;await vid.play();if(byFrame)vid.requestVideoFrameCallback(onFrame)}
+    vid.srcObject=stream;await vid.play();if(byFrame)vid.requestVideoFrameCallback(onFrame);healCam(stream.getVideoTracks()[0])}
   const q=$('tq').value;
   if(loadedQ!==q){$('calHead').textContent='Loading arm and finger tracking…';$('calMsg').textContent='The first load can take a little while.';
     stopTrackers();const mk=k=>startWorker(k,q).catch(e=>{console.warn(k,'runs on the main thread:',e);return loadModel(LIB,q,k).then(m=>({k,m,q,busy:false,sent:0,bad:0}))});
@@ -681,12 +666,16 @@ async function startCam(){
     loadedQ=q}
 }
 function stopTrackers(){if(TR)for(const k in TR)TR[k]?.w?.terminate();TR=null;loadedQ=''}
-let camTry=0,camAt=0;
-async function brighten(now){if(camTry||!stream||!cfps||cfps>23||now-camAt<3500)return;camTry=1;const tr=stream.getVideoTracks()[0];
-  try{const c=tr.getCapabilities?.()||{};if(!c.exposureMode?.includes('manual')||!c.exposureTime)return;const old=tr.getSettings(),x=document.createElement('canvas');x.width=16;x.height=12;const g=x.getContext('2d',{willReadFrequently:true}),light=()=>{g.drawImage(vid,0,0,16,12);const d=g.getImageData(0,0,16,12).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];return s/576};
-    const set={exposureMode:'manual',exposureTime:clamp(300,c.exposureTime.min,c.exposureTime.max)};if(c.brightness)set.brightness=c.brightness.min+(c.brightness.max-c.brightness.min)*.7;if(c.iso)set.iso=c.iso.max;
-    await tr.applyConstraints({advanced:[set]});await new Promise(r=>setTimeout(r,1500));
-    if(light()<48){const back={exposureMode:'continuous'};if(c.brightness&&old.brightness!==undefined)back.brightness=old.brightness;await tr.applyConstraints({advanced:[back]})}}catch(e){console.warn('This camera keeps its own exposure',e)}}
+/* An older version of this game could leave a webcam stuck on a long, very bright exposure, so the picture turned white.
+   Webcams remember that, so put it back on automatic. A picture that is almost pure white gets the same treatment */
+async function healCam(tr){const own=stream;
+  try{const c=tr.getCapabilities?.()||{},o=tr.getSettings?.()||{},B=c.brightness,X=c.exposureTime,near=(v,w,e)=>v!==undefined&&Math.abs(v-w)<=e,bAt=k=>B.min+(B.max-B.min)*k;
+    const oldB=B&&B.max>B.min&&near(o.brightness,bAt(.7),Math.max(B.step||0,(B.max-B.min)*.01)),oldX=X&&o.exposureMode==='manual'&&near(o.exposureTime,clamp(300,X.min,X.max),60);
+    const fix=async all=>{const go=k=>tr.applyConstraints({advanced:[k]}).catch(()=>{});if(c.exposureMode?.includes('continuous'))await go({exposureMode:'continuous'});if(B&&(all||oldB)){const st=B.step||1;await go({brightness:B.min+Math.round((bAt(.5)-B.min)/st)*st})}};
+    if(oldB||oldX)await fix(oldB);
+    await new Promise(r=>setTimeout(r,1500));if(stream!==own||vid.readyState<2)return;
+    const x=document.createElement('canvas');x.width=16;x.height=12;const g=x.getContext('2d',{willReadFrequently:true});g.drawImage(vid,0,0,16,12);const d=g.getImageData(0,0,16,12).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];
+    if(s/576>232)await fix(true)}catch(e){console.warn('Could not check the camera picture',e)}}
 const LIB='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 /* Loads one tracker. Also runs inside the workers, so it must not use anything outside itself. */
 async function loadModel(base,q,kind,only){
@@ -784,12 +773,12 @@ function gotHands(Ls,Ws,asp,t){
     if(t>raw.t[i])sample(i,m,t);setDist(i,z,gap)}}
 let frameNo=0,frameT=0;const byFrame='requestVideoFrameCallback'in HTMLVideoElement.prototype;
 function onFrame(now,m){frameNo++;if(lastF&&now>lastF){const f=1000/(now-lastF);cfps=cfps?cfps+(f-cfps)*.05:f}lastF=now;const c=m.captureTime;frameT=c&&now-c>0&&now-c<200?c:now;if(stream)vid.requestVideoFrameCallback(onFrame);pump()}   // runs once per real camera frame, with the moment it was taken
-function track(now){NOW=now;camAt=camAt||now;brighten(now);if(!byFrame&&vid.currentTime!==lastVT){lastVT=vid.currentTime;frameNo++;frameT=now}pump()}
+function track(now){NOW=now;if(!byFrame&&vid.currentTime!==lastVT){lastVT=vid.currentTime;frameNo++;frameT=now}pump()}
 function pump(){const t=performance.now();if(!frameNo||!TR||!stream||vid.readyState<2)return;
   for(const k in TR){const T=TR[k];if(!T||T.vt===frameNo)continue;const ft=T.ft=Math.max(frameT,(T.ft||0)+1);
     if(T.busy){if(t-T.sent>5000)useMain(T);continue}
     if(k==='face'&&(t-T.sent<60||(hfps&&hfps<16)||fps<18))continue;                     // the head is a bonus: it steps back when the computer is busy
-    if(k==='hands'&&t-T.sent<Math.min(400,Math.max(55,(T.cost||0)*1.7)))continue;      // the body tracker moves your arms, so it goes first. A slow hand tracker rests between looks
+    if(k==='hands'&&t-T.sent<Math.min(400,Math.max(55,(T.cost||0)*(hardT>0||low&&slowT>.3?2.4:1.7))))continue;      // the body tracker moves your arms, so it goes first. A slow hand tracker rests between looks
     if(T.w){T.busy=true;T.sent=t;T.vt=frameNo;const w=T.w;(k!=='hands'?createImageBitmap(vid,{resizeWidth:320,resizeHeight:Math.round(320*vid.videoHeight/vid.videoWidth)}):createImageBitmap(vid)).then(img=>T.w===w?w.postMessage({img,t:ft},[img]):img.close()).catch(()=>T.busy=false)}
     else if(T.m){T.vt=frameNo;try{got(k,detect(T.m,vid,ft))}catch(e){}}}}
 /* ---- fingers ---- */
@@ -894,23 +883,11 @@ $('gl').addEventListener('click',()=>{if(state==='play'&&!document.pointerLockEl
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&state==='play'&&mode==='key')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
 
-/* ================= SNOWFLAKES AND THE SHOP =================
-   You earn snowflakes by playing. They are pretend money: nothing here costs real money */
-let cos={hat:0,sc:-1,flakes:0,own:{}};try{const c=JSON.parse(localStorage.getItem('yt_cos')||'{}');cos={hat:c.hat|0,sc:Number.isInteger(c.sc)?c.sc:-1,flakes:Math.max(0,c.flakes|0),own:c.own&&typeof c.own==='object'?c.own:{}}}catch{}
-const saveCos=()=>{try{localStorage.setItem('yt_cos',JSON.stringify(cos))}catch{}},earn=n=>{cos.flakes+=n;saveCos()};
-let shopT=0,liveT=0;
-function stepShop(dt){
-  shopT-=dt;if(!it[my]&&it.some(x=>x)&&(liveT+=dt)>4){liveT=0;earn(1)}
-  if(shopT>0||areaOf(me.p)!==4)return;
-  for(const q of SHOP)if(me.hands.some(h=>len(sub(hp(h),q.p))<.42)){shopT=1.1;const k=q.kind+q.id;
-    if(!cos.own[k]){if(cos.flakes<q.cost){toast('You need '+(q.cost-cos.flakes)+' more snowflakes');blip(200,140,.15,.15);return}cos.flakes-=q.cost;cos.own[k]=1;cos[q.kind]=q.id;toast('You got the '+q.name.toLowerCase()+'!');sting(620)}
-    else{const on=cos[q.kind]===q.id;cos[q.kind]=on?(q.kind==='hat'?0:-1):q.id;toast(on?q.name+' off':q.name+' on');blip(420,560,.1,.15)}
-    saveCos();showLook();return}}
-function showLook(){if(!net.on)return;if(net.up)net.send({t:'look',h:cos.hat,k:cos.sc});else{const p=net.roster.find(p=>p.s===0);if(p){p.h=cos.hat;p.k=cos.sc}sendRoster()}}
+try{localStorage.removeItem('yt_cos')}catch{}
 /* ================= ONLINE ROOMS =================
    No game server: the host's browser runs the yetis, tags and clock, and everyone connects straight to it.
    PeerJS's free public service is only used to introduce the browsers to each other. */
-const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',PRE='yetitag-v5-';
+const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',PRE='yetitag-v6-';
 const q3=v=>v.map(x=>Math.round(x*1000)/1000), ok3=v=>Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<300);
 const cleanName=n=>String(n||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,12)||'Yeti';
 const net={on:false,up:null,peer:null,code:'',conns:new Map(),roster:[],round:0,calls:new Map(),
@@ -930,9 +907,9 @@ async function netStart(kind){
       P.on('disconnected',()=>{if(P===net.peer&&!P.destroyed)setTimeout(()=>{if(P===net.peer&&!P.destroyed)try{P.reconnect()}catch{}},1500)});   // keeps the room joinable
       P.on('call',c=>{c.answer();c.on('stream',s=>addVoice(c.peer,s));c.on('close',()=>dropVoice(c.peer))});
       P.on('open',()=>{if(P!==net.peer||done)return;
-        if(kind==='host'){net.on=true;net.up=null;my=0;net.roster=[{s:0,n:name,c:col,id:P.id,h:cos.hat,k:cos.sc}];win()}
+        if(kind==='host'){net.on=true;net.up=null;my=0;net.roster=[{s:0,n:name,c:col,id:P.id}];win()}
         else{const c=P.connect(PRE+net.code,{reliable:true,serialization:'json'});net.up=c;
-          c.on('open',()=>c.send({t:'hi',n:name,c:col,h:cos.hat,k:cos.sc}));
+          c.on('open',()=>c.send({t:'hi',n:name,c:col}));
           c.on('data',m=>{if(m?.t==='you'&&!done){net.on=true;my=m.s;gm=m.gm;fillSlots();win()}else if(m?.t==='no')fail(m.why==='full'?'That room is full (8 players).':'Couldn’t join that room.');else if(net.on)fromHost(m)});
           c.on('close',()=>{if(done&&net.up===c){toMenu();$('err').textContent='You left the room, or the host closed it.'}else fail('The host closed the room.')})}});
       if(kind==='host')P.on('connection',c=>{c.on('data',m=>{try{fromClient(c,m)}catch(e){console.warn(e)}});c.on('close',()=>leave(c));c.on('error',()=>leave(c))})};
@@ -940,7 +917,7 @@ async function netStart(kind){
 function netStop(){const P=net.peer;net.peer=net.up=null;net.on=false;net.conns.clear();net.calls.clear();net.roster=[];for(const k of[...voices.keys()])dropVoice(k);if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}my=0;it=Array(N).fill(false);fillSlots();applyRoster();try{P?.destroy()}catch{}showNet()}
 function sendRoster(){net.send({t:'who',l:net.roster});applyRoster()}
 function applyRoster(){const on=new Map(net.roster.map(p=>[p.s,p]));
-  for(const b of bots){const p=on.get(b.id);if(p){if(!b.remote){b.remote=true;b.off=false;b.stun=0;b.hands=null;b.p=[-15,1,12];b.tp=null}b.name=cleanName(p.n);b.col=p.c;b.hat=clamp(p.h|0,0,6);b.sc=Number.isInteger(p.k)&&p.k<SCARF.length?p.k:-1}
+  for(const b of bots){const p=on.get(b.id);if(p){if(!b.remote){b.remote=true;b.off=false;b.stun=0;b.hands=null;b.p=[-15,1,12];b.tp=null}b.name=cleanName(p.n);b.col=p.c;b.hat=0}
     else if(b.remote)Object.assign(b,newBot(b.id))}
   if(!net.up)setBots();callAll();showNet()}
 function leave(c){if(c.slot===undefined||net.conns.get(c.slot)!==c)return;const s=c.slot,n=nameOf(s);net.conns.delete(s);net.roster=net.roster.filter(p=>p.s!==s);it[s]=false;
@@ -959,11 +936,10 @@ function fromClient(c,m){                                             // host si
   if(!m||typeof m!=='object')return;
   if(m.t==='hi'&&c.slot===undefined){let s=-1;for(let i=1;i<N;i++)if(!net.conns.has(i)){s=i;break}
     if(s<0){c.send({t:'no',why:'full'});setTimeout(()=>c.close(),500);return}
-    c.slot=s;net.conns.set(s,c);it[s]=false;const n=cleanName(m.n);net.roster.push({s,n,c:Array.isArray(m.c)&&m.c.length===3?m.c.map(x=>clamp(+x||0,0,1)):[.7,.8,1],id:c.peer,h:clamp(m.h|0,0,6),k:Number.isInteger(m.k)?clamp(m.k,-1,10):-1});
+    c.slot=s;net.conns.set(s,c);it[s]=false;const n=cleanName(m.n);net.roster.push({s,n,c:Array.isArray(m.c)&&m.c.length===3?m.c.map(x=>clamp(+x||0,0,1)):[.7,.8,1],id:c.peer});
     c.send({t:'you',s,gm});sendRoster();c.send({t:'props',l:props.map(outProp)});toast(n+' joined');return}
   const s=c.slot;if(s===undefined)return;
   if(m.t==='s'){inBody(ent[s],m.p,m.y,m.h,m.b);if(Array.isArray(m.pr))m.pr.slice(0,60).forEach(a=>inProp(a,s))}
-  else if(m.t==='look'){const p=net.roster.find(p=>p.s===s);if(p){p.h=clamp(m.h|0,0,6);p.k=Number.isInteger(m.k)?clamp(m.k,-1,10):-1;sendRoster()}}
   else if(m.t==='own'){own(m.i,s);net.send({t:'own',i:m.i,s})}
   else if(m.t==='bonk'&&ok3(m.v)&&m.s>=0&&m.s<N&&m.s!==s&&here(m.s)){bonked(m.s,m.v);if(net.conns.has(m.s))net.to(m.s,{t:'bonk',s:m.s,v:m.v})}}
 function fromHost(m){                                                 // everyone else
@@ -1015,18 +991,20 @@ function blip(f0,f1,t,v,type='sine'){if(!ac)return;const o=ac.createOscillator()
 let lastTh=0;const thump=v=>{const n=performance.now();if(n-lastTh>70){lastTh=n;blip(150,50,.12,Math.min(.4,v*.4))}},sting=f=>{blip(f,f*1.5,.18,.2,'triangle');setTimeout(()=>blip(f*1.5,f*2,.25,.2,'triangle'),110)};
 
 /* ================= RENDERER ================= */
-const cv=$('gl'),gl=cv.getContext('webgl2',{antialias:true});
+const cv=$('gl'),GFX=store('yt_gfx')||'auto';
+let low=GFX==='fast'||GFX==='auto'&&store('yt_low')==='1';                  // simpler shadows and edges for slower computers
+const gl=cv.getContext('webgl2',{antialias:!low,powerPreference:'high-performance',alpha:false,stencil:false});
 if(!gl)$('err').textContent='This browser can’t draw 3D graphics. Try a recent Chrome, Edge or Firefox.';
 function prog(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);gl.attachShader(p,o)}
   ['a','n','c'].forEach((k,i)=>gl.bindAttribLocation(p,i,k));gl.bindAttribLocation(p,3,'M');gl.bindAttribLocation(p,7,'T');gl.linkProgram(p);const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const k=gl.getActiveUniform(p,i).name;u[k]=gl.getUniformLocation(p,k)}return{p,u}}
 const SUN=norm([-.55,.62,.35]);
 const P=prog(`in vec3 a,n,c;in mat4 M;in vec4 T;uniform mat4 V,S;out vec3 w,q,k;out vec4 s;out float G;void main(){vec4 p=M*vec4(a,1);w=p.xyz;mat3 m=mat3(M);q=(cross(m[1],m[2])*n.x+cross(m[2],m[0])*n.y+cross(m[0],m[1])*n.z)*(dot(m[0],cross(m[1],m[2]))<0.?-1.:1.);k=c*T.rgb;G=T.a;s=S*p;gl_Position=V*p;}`,
-`in vec3 w,q,k;in vec4 s;in float G;uniform vec3 E,L,fog,lo,hi,sun;uniform vec4 O;uniform highp sampler2DShadow H;out vec4 o;
+`in vec3 w,q,k;in vec4 s;in float G;uniform vec3 E,L,fog,lo,hi,sun;uniform vec4 O;uniform float W;uniform highp sampler2DShadow H;out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
 void main(){vec3 n=normalize(q),v=E-w;float d=length(v);v/=d;vec3 z=s.xyz/s.w*.5+.5;float sh=0.;
-for(int i=0;i<4;i++)sh+=texture(H,vec3(z.xy+(vec2(i&1,i>>1)-.5)/1400.,z.z-.0016));sh*=.25;if(z.x<0.||z.x>1.||z.y<0.||z.y>1.)sh=1.;
-float l=max(dot(n,L),0.)*sh;vec3 b=k*(n.y>.8?.93+.1*ns(w.xz*1.4)+.05*ns(w.xz*9.):.86+.22*ns(vec2(w.x+w.z,w.y*.35)*2.6));
+if(W>.5)sh=texture(H,vec3(z.xy,z.z-.002));else{for(int i=0;i<4;i++)sh+=texture(H,vec3(z.xy+(vec2(i&1,i>>1)-.5)/1400.,z.z-.0016));sh*=.25;}if(z.x<0.||z.x>1.||z.y<0.||z.y>1.)sh=1.;
+float l=max(dot(n,L),0.)*sh;vec3 b=k*(W>.5?.97:n.y>.8?.93+.1*ns(w.xz*1.4)+.05*ns(w.xz*9.):.86+.22*ns(vec2(w.x+w.z,w.y*.35)*2.6));
 vec3 c=b*(mix(lo,hi,n.y*.5+.5)+sun*l);float gl=step(1.2,max(k.r,max(k.g,k.b)));c=mix(c,k*(.52+.12*n.y),gl);
 c+=pow(1.-max(dot(n,v),0.),3.)*hi*.32*(1.-gl)+k*G;
 c=mix(c,fog,1.-exp(-d*O.x));o=vec4(c,1);}`);
@@ -1042,21 +1020,59 @@ const F=prog(`uniform mat4 V;uniform vec3 E;uniform float t,R;void main(){float 
 vec3 p=mod(s-E,24.)-12.+E;gl_Position=V*vec4(p,1);gl_PointSize=clamp(R*.03/gl_Position.w,1.,7.);}`,`uniform vec4 col;out vec4 o;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;o=vec4(col.rgb,col.a*(1.-d*1.6));}`);
 function mesh(arr,st){const v=gl.createVertexArray();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);
   for(let i=0;i<st/3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,st*4,i*12)}return{v,n:arr.length/st}}
-const MS={};for(const k in G){const m=MS[k]=mesh(G[k].flat(),6);m.b=gl.createBuffer();m.d=new Float32Array(20*4096);m.c=0;gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.d.byteLength,gl.DYNAMIC_DRAW);
+/* simpler copies of the round shapes, for things that are small on screen */
+const GL2={box:G.box,sph:sphG(14,9,1),sphM:sphG(9,6,1),sphL:sphG(6,4,1),cyl:G.cyl,cylL:cylG(1,6),cone:G.cone,coneL:cylG(0,5)};
+const MS={};for(const k in GL2){const m=MS[k]=mesh(GL2[k].flat(),6);m.b=gl.createBuffer();m.d=new Float32Array(20*4096);m.c=0;gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.d.byteLength,gl.DYNAMIC_DRAW);
   for(let i=0;i<5;i++){gl.enableVertexAttribArray(3+i);gl.vertexAttribPointer(3+i,4,gl.FLOAT,false,80,i*16);gl.vertexAttribDivisor(3+i,1)}}
-const WORLD=mesh(stat,9),CLOUDS=mesh(HIGH,9);
-const SM=PHONE?1024:2048,stex=gl.createTexture(),sfb=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,stex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SM,SM);
+/* the maps are cut into blocks, so blocks you can't see are never drawn */
+function blocks(a){const C=new Map(),S=12;for(let i=0;i<a.length;i+=27){const p=[0,9,18].map(k=>[a[i+k],a[i+k+1],a[i+k+2]]),n=cross(sub(p[1],p[0]),sub(p[2],p[0]));if(dot(n,n)<1e-14)continue;
+    const k=Math.floor((p[0][0]+p[1][0]+p[2][0])/3/S)+','+Math.floor((p[0][2]+p[1][2]+p[2][2])/3/S);let c=C.get(k);if(!c)C.set(k,c={t:[],lo:[1e9,1e9,1e9],hi:[-1e9,-1e9,-1e9]});c.t.push(i);for(const q of p)for(let j=0;j<3;j++){c.lo[j]=Math.min(c.lo[j],q[j]);c.hi[j]=Math.max(c.hi[j],q[j])}}
+  let n=0;for(const c of C.values())n+=c.t.length;const d=new Float32Array(n*27),L=[];let o=0;for(const c of C.values()){const f=o/9;for(const i of c.t)for(let j=0;j<27;j++)d[o++]=a[i+j];L.push({f,n:o/9-f,lo:c.lo,hi:c.hi,d:0})}
+  const m=mesh(d,9);m.L=L;return m}
+function inView(V,c){for(let k=0;k<3;k++)for(const s of[1,-1]){let v=V[15]+s*V[12+k];for(let j=0;j<3;j++){const g=V[j*4+3]+s*V[j*4+k];v+=g*(g>0?c.hi[j]:c.lo[j])}if(v<0)return false}return true}
+/* Hidden behind something? The graphics chip checks an invisible box around each block and yeti against the finished picture.
+   A box with no visible pixel twice in a row is skipped, and it comes back as soon as any part of its box shows */
+let occOn=true,occN=0,occT=0,occP=null,occF=null,occL=[];const BOX=mesh(G.box.flat(),6);
+function occStart(p,f){occN++;occL=[];occT=!occP||len(sub(p,occP))>1.2?2:dot(f,occF)<.9994?1:0;occP=[...p];occF=[...f]}                 // 2: jumped to a new place, 1: turning
+function hidden(o,lo,hi,whole){const n=occN;if(!occOn||!CAM)return false;
+  const fresh=o.on!==n-1||occT===2;o.on=n;if(fresh){o.hid=false;o.z=0;o.old=o.wait}                                                     // just came into view: show it first, check later
+  if(o.wait&&gl.getQueryParameter(o.q,gl.QUERY_RESULT_AVAILABLE)){const seen=gl.getQueryParameter(o.q,gl.QUERY_RESULT);o.wait=false;if(o.old)o.old=false;else if(seen){o.z=0;o.hid=false}else if(++o.z>1)o.hid=true}
+  const e=CAM.p;if(lo.every((v,i)=>e[i]>v-1.3&&e[i]<hi[i]+1.3)||occT===1&&!whole){o.hid=false;o.z=0;return false}                         // standing in it, or it is sliding in from the edge
+  if(!o.wait&&(o.hid||o.z||(n+(o.k??=Math.random()*5|0))%5===0))occL.push([o,lo,hi]);return o.hid}
+function askHidden(V){if(!occL.length)return;gl.useProgram(D.p);gl.uniformMatrix4fv(D.u.S,false,V);gl.colorMask(false,false,false,false);gl.depthMask(false);gl.bindVertexArray(BOX.v);const g=.35;
+  for(let i=0;i<3;i++)gl.vertexAttrib4f(3+i,0,0,0,0);
+  for(const[o,a,b]of occL){o.q??=gl.createQuery();gl.vertexAttrib4f(3,b[0]-a[0]+2*g,0,0,0);gl.vertexAttrib4f(4,0,b[1]-a[1]+2*g,0,0);gl.vertexAttrib4f(5,0,0,b[2]-a[2]+2*g,0);gl.vertexAttrib4f(6,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,1);
+    gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE,o.q);gl.drawArrays(gl.TRIANGLES,0,BOX.n);gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);o.wait=true}
+  gl.colorMask(true,true,true,true);gl.depthMask(true)}
+function wholeIn(V,c){for(let k=0;k<2;k++)for(const s of[1,-1]){let v=V[15]+s*V[12+k];for(let j=0;j<3;j++){const g=V[j*4+3]+s*V[j*4+k];v+=g*(g>0?c.lo[j]:c.hi[j])}if(v<0)return false}return true}
+function yetiHid(b){const o=b.oc??={},p=b.p;return hidden(o,[p[0]-1.2,p[1]-1.6,p[2]-1.6],[p[0]+2.2,p[1]+1.6,p[2]+1.2],false)}               // roomy enough for its shadow too
+function drawMap(m,V,eye){for(let i=0;i<4;i++)gl.vertexAttrib4f(3+i,i===0?1:0,i===1?1:0,i===2?1:0,i===3?1:0);gl.vertexAttrib4f(7,1,1,1,0);gl.bindVertexArray(m.v);
+  const L=m.L.filter(c=>inView(V,c)&&!(eye&&hidden(c,c.lo,c.hi,occT!==1||wholeIn(V,c))));if(eye){for(const c of L){c.d=0;for(let j=0;j<3;j++)c.d+=Math.max(c.lo[j]-eye[j],0,eye[j]-c.hi[j])**2}L.sort((a,b)=>a.d-b.d)}for(const c of L)gl.drawArrays(gl.TRIANGLES,c.f,c.n)}   // nearest first, so hidden pixels are skipped
+const WORLD=blocks(stat),CLOUDS=blocks(HIGH);
+const SM=PHONE||low?1024:2048,stex=gl.createTexture(),sfb=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,stex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SM,SM);
 for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
 gl.bindFramebuffer(gl.FRAMEBUFFER,sfb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,stex,0);gl.drawBuffers([gl.NONE]);
+/* the scenery's shadows never move, so they are drawn once, kept, and copied each frame */
+const kfb=gl.createFramebuffer(),krb=gl.createRenderbuffer();let kept='';gl.bindRenderbuffer(gl.RENDERBUFFER,krb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,SM,SM);gl.bindFramebuffer(gl.FRAMEBUFFER,kfb);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,krb);gl.drawBuffers([gl.NONE]);
 const LX=norm(cross([0,1,0],SUN)),LY=cross(SUN,LX);
-function lightView(p){const a=AREAS[areaOf(p)],c=a.a>30?[p[0],Math.min(0,p[1]),p[2]]:[a.x,a.y||0,a.z],T=72/SM,q=add(add(mul(LX,Math.round(dot(c,LX)/T)*T),mul(LY,Math.round(dot(c,LY)/T)*T)),mul(SUN,dot(c,SUN)));return mm(ortho(36,1,130),look(add(q,mul(SUN,62)),mul(SUN,-1),[0,1,0]))}
+function lightView(p){const a=AREAS[areaOf(p)],c=a.a>30?[p[0],Math.min(0,p[1]),p[2]]:[a.x,a.y||0,a.z],T=72/SM*(SM>>5),q=add(add(mul(LX,Math.round(dot(c,LX)/T)*T),mul(LY,Math.round(dot(c,LY)/T)*T)),mul(SUN,Math.round(dot(c,SUN)/4)*4));return mm(ortho(36,1,130),look(add(q,mul(SUN,62)),mul(SUN,-1),[0,1,0]))}
 /* every moving thing of one shape is drawn in a single call */
-const put=(g,m,c,e=0)=>{const q=MS[g];if(q.c>=4096)return;const o=q.c++*20;q.d.set(m,o);q.d[o+16]=c[0];q.d[o+17]=c[1];q.d[o+18]=c[2];q.d[o+19]=e};
-let env=null,resK=1,slowT=0,needT=0,camT=0,lastV=null;
+let CAM=null;                                                          // where the picture is taken from: position, direction, cosine and sine of the widest angle
+const vis=(p,r,near=7)=>{if(!CAM)return true;const d=sub(p,CAM.p),l=len(d);if(l<near+r)return true;const a=dot(d,CAM.f)/l,s=r/l;return a>CAM.c*Math.sqrt(1-s*s)-CAM.s*s};
+const put=(g,m,c,e=0)=>{
+  if(CAM&&g!=='box'){const x=m[12]-CAM.p[0],y=m[13]-CAM.p[1],z=m[14]-CAM.p[2],a=m[0]*m[0]+m[1]*m[1]+m[2]*m[2];
+    if(g==='sph'){const k=Math.max(a,m[4]*m[4]+m[5]*m[5]+m[6]*m[6],m[8]*m[8]+m[9]*m[9]+m[10]*m[10])/(x*x+y*y+z*z+1e-6);g=k>.0023?'sph':k>.0002?'sphM':'sphL'}
+    else if(a<.00014*(x*x+y*y+z*z))g=g==='cyl'?'cylL':'coneL'}
+  const q=MS[g];if(q.c>=4096)return;const o=q.c++*20;q.d.set(m,o);q.d[o+16]=c[0];q.d[o+17]=c[1];q.d[o+18]=c[2];q.d[o+19]=e};
+const RES=GFX==='nice'?[1,.7]:GFX==='fast'?[.75,.4]:[1,.45];let env=null,resK=clamp(+(GFX==='auto'&&store('yt_res'))||1,...RES.slice().reverse()),hardT=0,slowT=0,needT=0,camT=0,lastV=null;
 function mixEnv(p,k){const e=AREAS[areaOf(p)].env;if(!env)env=structuredClone(e);for(const n in e)env[n]=env[n].map((x,i)=>x+(e[n][i]-x)*k);
   const w=state==='menu'?0:clamp((p[1]-20)/10,0,1)*clamp((SKY+.6-p[1])/3,0,1);if(w>0){env.fog=mix(env.fog,[.86,.91,1],w);env.o=[env.o[0]+(.5-env.o[0])*w,...env.o.slice(1)]}}      // a white-out hides the swap between forest and clouds
-function autoRes(dt){if(dt>.09)return;if(mode==='cam'&&state==='play'&&hfps&&cfps>22&&hfps<cfps*.7){if((needT+=dt)>1.5&&resK>.5){resK*=.85;needT=0}return}needT=0;slowT+=((dt>.0205?1:-.35)-slowT)*dt;if(slowT>.45&&resK>.5){resK*=.85;slowT=0}else if(slowT<-.33&&resK<1){resK=Math.min(1,resK*1.04);slowT=-.1}}
-const SCARF=[[.9,.25,.3],[.95,.75,.2],[.2,.55,.9],[.95,.5,.2],[.55,.3,.8],[.2,.7,.6],[.95,.45,.7],[.9,.9,.95],[.45,.9,.7],[.16,.18,.42],[1.5,1.9,1.3]];
+function autoRes(dt){const[top,min]=RES,less=()=>{resK=Math.max(min,resK*.85);if(GFX==='auto')store('yt_res',resK.toFixed(2))};if(state==='menu')return;
+  // tracking shares the graphics chip, so if the body tracker falls behind the camera, the picture gives way
+  if(mode==='cam'&&state==='play'&&fps&&cfps>22&&fps<cfps*.65){if((needT+=dt)>1.5&&resK>min){less();needT=0}}else needT=0;
+  slowT+=((dt>.0205?1:-.35)-slowT)*dt;if(slowT>.45&&resK>min){less();slowT=0}else if(slowT<-.33&&!needT&&resK<top){resK=Math.min(top,resK*1.04);slowT=-.1;if(GFX==='auto')store('yt_res',resK.toFixed(2))}
+  if(GFX==='auto'&&!low){hardT=resK<=min&&slowT>.3?hardT+dt:0;if(hardT>2){low=true;store('yt_low','1')}}}
+const SCARF=[[.9,.25,.3],[.95,.75,.2],[.2,.55,.9],[.95,.5,.2],[.55,.3,.8],[.2,.7,.6],[.95,.45,.7],[.9,.9,.95]];
 /* fur: rings of soft tufts that hang and overlap. [height, ring radius x, ring radius z, tuft length, tuft width, how many, lean outwards] */
 const FUR=[[.31,.3,.26,.2,.085,11,.5],[.16,.385,.33,.22,.1,13,.42],[-.02,.42,.36,.22,.105,14,.3],[-.2,.36,.31,.2,.1,12,.16]],
   MANE=[[.86,.12,.12,.13,.06,6,1.1],[.7,.27,.25,.14,.07,10,.7],[.52,.32,.29,.16,.075,11,.5],[.36,.29,.26,.17,.08,10,.3]];
@@ -1075,7 +1091,7 @@ function yeti(b,id,t){
     if(close)for(let k=0;k<5;k++){const x=(k-2)*.075;put('cone',limb(at(x,.24+br,.3),at(x*1.1,.06-Math.abs(k-2)*-.03,.4),.05),k%2?pale:mul(pale,.93),e*.7)}}                 // chest tuft
   // scarf: a rolled loop with two tails, one color per slot so you can tell yetis apart
   if(b.hat)hat(b.hat,hd,HY,t,e);
-  const sc=SCARF[b.sc>=0?b.sc:id%8],w=Math.sin(t*5+id)*.05*(1+sw*2),nk=near?12:8;
+  const sc=SCARF[id%8],w=Math.sin(t*5+id)*.05*(1+sw*2),nk=near?12:8;
   for(let k=0;k<nk;k++){const a=k/nk*6.283,a2=(k+1)/nk*6.283;put('cyl',limb(at(Math.sin(a)*.3,.33+Math.cos(a)*-.035,Math.cos(a)*.28),at(Math.sin(a2)*.3,.33+Math.cos(a2)*-.035,Math.cos(a2)*.28),.066),k%2?sc:mul(sc,.86),e*.3)}
   for(const[x,l]of[[.15,.34],[.07,.25]]){const p=at(x,.28,.33),q=at(x+.03+w*.5,.28-l,.4+sw*.12+w);put('box',limb(p,q,.1),sc,e*.3);put('box',limb(mix(p,q,.82),mix(p,q,.95),.112),mix(sc,[1,1,1],.55),e*.3)}
   // head
@@ -1117,7 +1133,7 @@ function drawHand(p,b,curl,c,e,z=1){const{F,A,N}=b,at=(o,f,a,n)=>add(o,add(add(m
 function elbow(sh,wr,pole,L){const d=sub(wr,sh),l=len(d),u=mul(d,1/(l||1)),h=Math.sqrt(Math.max(.0036,L*L-l*l/4));let o=flat(pole,u);if(len(o)<.02)o=flat([0,-1,0],u);return add(add(sh,mul(d,.5)),mul(norm(o),h))}
 function arms(){const hot=it[my]&&state==='play',c=hot?[1,.45,.25]:skin,e=hot?.12:0,paw=hot?[1,.72,.55]:mix(c,[.95,.8,.78],.6),mid=mul(c,.72);
   // your own chest, belly and scarf, so your arms join onto something when you look down
-  const B=(x,y,z)=>add(me.p,toWorld([x,y,z])),pale=mix(c,[1,.98,.95],.62),sc=SCARF[cos.sc>=0?cos.sc:my%8];
+  const B=(x,y,z)=>add(me.p,toWorld([x,y,z])),pale=mix(c,[1,.98,.95],.62),sc=SCARF[my%8];
   if(innerWidth>=innerHeight||me.pitch<-.4){              // on an upright phone it would cover too much, so only when looking down
   put('sph',trs(B(0,-.42,-.16),me.yaw,[.36,.24,.24]),c,e);put('sph',trs(B(0,-.62,-.14),me.yaw,[.33,.28,.28]),c,e);put('sph',trs(B(0,-.56,-.03),me.yaw,[.24,.26,.2]),pale,e);
   for(let k=0;k<12;k++){const a=k/12*6.283,q=(k+1)/12*6.283;put('cyl',limb(B(Math.sin(a)*.25,-.245-Math.cos(a)*.03,-.17+Math.cos(a)*.2),B(Math.sin(q)*.25,-.245-Math.cos(q)*.03,-.17+Math.cos(q)*.2),.055),k%2?sc:mul(sc,.86),e)}}
@@ -1128,12 +1144,8 @@ function arms(){const hot=it[my]&&state==='play',c=hot?[1,.45,.25]:skin,e=hot?.1
 function scenery(t,eye){
   if(eye[1]<34&&areaOf(eye)===0){const{x,z,R,face}=MILL,o=[Math.cos(face),0,Math.sin(face)],sd=[-o[2],0,o[0]],hub=add([x,9.8,z],mul(o,R+.75)),C=[[.86,.36,.4],[.95,.78,.4],[.36,.62,.72],[.93,.9,.84]];put('cyl',limb(sub(hub,mul(o,1)),add(hub,mul(o,.3)),.32),[.5,.36,.26]);
     for(let i=0;i<4;i++){const a=t*.45+i*1.5708,u=add(mul(sd,Math.cos(a)),[0,Math.sin(a),0]),w=add(mul(sd,-Math.sin(a)),[0,Math.cos(a),0]);put('box',axes(add(hub,mul(u,2.7)),u,w,o,[5.2,.16,.14]),[.5,.36,.26]);for(let k=0;k<4;k++)put('box',axes(add(hub,add(mul(u,1.5+k*1.05),mul(w,.52))),u,w,o,[.98,.95,.06]),k%2?C[i]:mul(C[i],.82))}}
-  for(const d of DRAFT){if(Math.hypot(d.x-eye[0],d.z-eye[2])>36||areaOf(eye)!==0&&areaOf(eye)!==5)continue;const H=eye[1]>34?6:26,B=eye[1]>34?SKY-2:d.up?.6:0;
-    for(let i=0;i<34;i++){const q=((i*.137+t*(d.up?.42:-.3))%1+1)%1,a=i*2.4+t*(d.up?3.2:1.5)+q*7,rr=d.r*(.35+.6*((i*.37)%1)),y=B+q*H,p=[d.x+Math.cos(a)*rr,y,d.z+Math.sin(a)*rr],p2=[d.x+Math.cos(a-.28)*rr,y-(d.up?.7:-.7),d.z+Math.sin(a-.28)*rr];put('sph',limb(p2,p,.035),d.up?[.75,.95,1]:[.7,.8,1],.55)}}
-  if(areaOf(eye)===4){for(const q of SHOP){const own=cos.own[q.kind+q.id],on=q.kind==='hat'?cos.hat===q.id:cos.sc===q.id,y=q.p[1]+Math.sin(t*2+q.id)*.04,a=t*.8+q.id;
-      if(q.kind==='hat')hat(q.id,(x,yy,z)=>[q.p[0]+Math.cos(a)*x+Math.sin(a)*z,y+(yy-.8)*.9,q.p[2]-Math.sin(a)*x+Math.cos(a)*z],a,t,on?.25:0);else for(let k=0;k<8;k++){const u=k/8*6.283,v=(k+1)/8*6.283;put('cyl',limb([q.p[0]+Math.cos(u)*.22,y+.05,q.p[2]+Math.sin(u)*.22],[q.p[0]+Math.cos(v)*.22,y+.05,q.p[2]+Math.sin(v)*.22],.07),k%2?SCARF[q.id]:mul(SCARF[q.id],.8),on?.3:0)}
-      if(own)put('sph',trs([q.p[0],.86,q.p[2]],0,[.45,.03,.45]),on?[.5,1.1,.6]:[.6,.7,.9],.3)}
-    Object.assign(MIRROR,{col:skin,hat:cos.hat,sc:cos.sc,yaw:MIRROR.yaw});MIRROR.yaw=Math.atan2(-(me.p[0]-MIRROR.p[0]),-(me.p[2]-MIRROR.p[2]));yeti(MIRROR,my,t)}}
+  for(const d of DRAFT){if(Math.hypot(d.x-eye[0],d.z-eye[2])>36||areaOf(eye)!==0&&areaOf(eye)!==4)continue;const H=eye[1]>34?6:26,B=eye[1]>34?SKY-2:d.up?.6:0;
+    for(let i=0;i<34;i++){const q=((i*.137+t*(d.up?.42:-.3))%1+1)%1,a=i*2.4+t*(d.up?3.2:1.5)+q*7,rr=d.r*(.35+.6*((i*.37)%1)),y=B+q*H,p=[d.x+Math.cos(a)*rr,y,d.z+Math.sin(a)*rr],p2=[d.x+Math.cos(a-.28)*rr,y-(d.up?.7:-.7),d.z+Math.sin(a-.28)*rr];put('sph',limb(p2,p,.035),d.up?[.75,.95,1]:[.7,.8,1],.55)}}}
 /* hats sit on top of the head. hd(x,y,z) gives a point on the head */
 function hat(k,hd,yaw,t,e=0){const S=(p,q,c,g='sph',x=e)=>put(g,trs(hd(...p),yaw,q),c,x);
   if(k===1){S([0,.86,.04],[.27,.17,.26],[.85,.35,.4]);S([0,.78,.04],[.285,.09,.275],[.95,.9,.85],'cyl');S([0,1.05,.04],[.1,.1,.1],[.95,.9,.85])}
@@ -1142,13 +1154,12 @@ function hat(k,hd,yaw,t,e=0){const S=(p,q,c,g='sph',x=e)=>put(g,trs(hd(...p),yaw
   else if(k===4){const C=[[.95,.5,.6],[.98,.85,.4],[.7,.6,.95],[.95,.95,.98]];for(let i=0;i<10;i++){const a=i*.6283;S([Math.sin(a)*.25,.81,.04+Math.cos(a)*.24],[.075,.06,.075],i%2?C[(i>>1)%4]:[.4,.68,.42]);if(i%2)S([Math.sin(a)*.28,.84,.04+Math.cos(a)*.27],[.03,.03,.03],[.95,.75,.25])}}
   else if(k===5){S([0,.86,.04],[.23,.2,.23],[.96,.96,.98],'cyl');for(let i=0;i<6;i++)S([Math.cos(i*1.047)*.15,1.05,.04+Math.sin(i*1.047)*.15],[.15,.13,.15],[.98,.98,1]);S([0,1.1,.04],[.17,.14,.17],[.98,.98,1])}
   else if(k===6)for(let i=0;i<10;i++){const a=i*.6283+t*.9;S([Math.cos(a)*.3,1.08+Math.sin(t*2+i)*.02,.04+Math.sin(a)*.3],i%2?[.035,.035,.035]:[.06,.06,.06],i%2?[1.3,1.7,2]:[2,1.7,.6])}}
-const MIRROR={id:0,p:[-54.6,.55,3.6],yaw:0,air:0,v:[0,0,0],stun:0,remote:false,hands:null};
-function drawRopes(eye){for(const R of ropes){const d=Math.hypot(R.a[0]-eye[0],R.a[2]-eye[2]);if(d>46)continue;const e=R.hot?.5:0,c=R.vine?[.28,.55,.3]:[.86,.7,.45],st=d>24?2:1;
+function drawRopes(eye){for(const R of ropes){const d=Math.hypot(R.a[0]-eye[0],R.a[2]-eye[2]);if(d>46)continue;{const z=R.q[R.n];if(!vis(mix(R.a,z,.5),len(sub(z,R.a))/2+1.5,3))continue}const e=R.hot?.5:0,c=R.vine?[.28,.55,.3]:[.86,.7,.45],st=d>24?2:1;
   const at=i=>ropeK<1&&i?mix(R.o[i],R.q[i],ropeK):R.q[i];
   for(let i=0;i<R.n;i+=st){const a=at(i),b=at(Math.min(R.n,i+st));put('cyl',limb(a,b,R.vine?.028:.042),(i/st)%2?mul(c,.86):c,e);
     if(R.vine&&d<30){const k=i*2.4+R.ph;put('sph',trs(add(b,[Math.cos(k)*.09,0,Math.sin(k)*.09]),k,[.1,.02,.055]),[.36,.68,.34],e)}else if(!R.vine&&i%5===4)put('sph',trs(b,0,[.075,.075,.075]),[.7,.52,.32],e)}}}
 function drawProps(t){
-  for(const o of props){if(o.gone>0)continue;const e=o.hot?.3+.12*Math.sin(t*9):0,[X,Y,Z]=o.R,r=o.r,A=(g,s,c,k=e,q=o.p)=>put(g,axes(q,X,Y,Z,s),c,k),up=k=>add(o.p,mul(Y,k));
+  for(const o of props){if(o.gone>0||!vis(o.p,.8,4))continue;const e=o.hot?.3+.12*Math.sin(t*9):0,[X,Y,Z]=o.R,r=o.r,A=(g,s,c,k=e,q=o.p)=>put(g,axes(q,X,Y,Z,s),c,k),up=k=>add(o.p,mul(Y,k));
     if(o.k==='snowball')A('sph',[r,r,r],[.85,.92,1]);
     else if(o.k==='pinecone'){A('sph',[r*.75,r*.9,r*.75],[.42,.27,.18]);for(let i=0;i<3;i++)A('cone',[r*(1.05-i*.22),r*.8,r*(1.05-i*.22)],[.55-.05*i,.36,.22],e,up(r*(-.4+i*.45)))}
     else if(o.k==='gift'){A('box',[r*1.7,r*1.7,r*1.7],o.col);A('box',[r*1.76,r*1.74,r*.4],[1,.88,.55]);A('box',[r*.4,r*1.74,r*1.76],[1,.88,.55]);for(const s of[-1,1])A('sph',[r*.3,r*.18,r*.16],[1,.88,.55],e,add(up(r*.98),mul(X,s*r*.28)))}
@@ -1156,18 +1167,19 @@ function drawProps(t){
     else A('cyl',[.035,.85,.035],[.5,.33,.24],e,o.p)}
   for(const q of puffs)put('sph',trs(q.p,0,[.07*q.t,.07*q.t,.07*q.t]),[.95,.98,1],.2)}
 function draw(t,eye,f,up){
-  const LV=lightView(eye),dpr=Math.min(devicePixelRatio||1,PHONE?1.25:1.5)*resK,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  const LV=lightView(eye),dpr=Math.min(devicePixelRatio||1,PHONE||low?1:GFX==='nice'?1.5:1.25)*resK,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,sfb);gl.viewport(0,0,SM,SM);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(D.p);gl.uniformMatrix4fv(D.u.S,false,LV);
-  for(const k in MS){const m=MS[k];if(m.c){gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferSubData(gl.ARRAY_BUFFER,0,m.d,0,m.c*20)}}
-  const all=()=>{for(let i=0;i<4;i++)gl.vertexAttrib4f(3+i,i===0?1:0,i===1?1:0,i===2?1:0,i===3?1:0);gl.vertexAttrib4f(7,1,1,1,0);{const m=eye[1]>34?CLOUDS:WORLD;gl.bindVertexArray(m.v);gl.drawArrays(gl.TRIANGLES,0,m.n)}
-    gl.vertexAttrib3f(2,1,1,1);for(const k in MS){const m=MS[k];if(m.c){gl.bindVertexArray(m.v);gl.drawArraysInstanced(gl.TRIANGLES,0,m.n,m.c)}}};
-  all();
+  const map=eye[1]>34?CLOUDS:WORLD,key=LV.join()+(eye[1]>34);gl.bindTexture(gl.TEXTURE_2D,null);gl.viewport(0,0,SM,SM);gl.useProgram(D.p);gl.uniformMatrix4fv(D.u.S,false,LV);
+  if(key!==kept){kept=key;gl.bindFramebuffer(gl.FRAMEBUFFER,kfb);gl.clear(gl.DEPTH_BUFFER_BIT);drawMap(map,LV)}
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,kfb);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,sfb);gl.blitFramebuffer(0,0,SM,SM,0,0,SM,SM,gl.DEPTH_BUFFER_BIT,gl.NEAREST);gl.bindFramebuffer(gl.FRAMEBUFFER,sfb);
+  for(const k in MS){const m=MS[k];if(m.c){gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.bufferData(gl.ARRAY_BUFFER,m.d.byteLength,gl.DYNAMIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,m.d,0,m.c*20)}}
+  const things=()=>{gl.vertexAttrib3f(2,1,1,1);for(const k in MS){const m=MS[k];if(m.c){gl.bindVertexArray(m.v);gl.drawArraysInstanced(gl.TRIANGLES,0,m.n,m.c)}}};
+  things();
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
   const asp=W/H,fov=asp>1?1.45:clamp(1.7+(1-asp)*.62,1.7,2.05),V=mm(persp(fov,asp,.06,230),look(eye,f,up)),z=norm(f),x=norm(cross(z,up)),y=cross(x,z),k=Math.tan(fov/2);
-  gl.bindTexture(gl.TEXTURE_2D,stex);gl.useProgram(P.p);gl.uniformMatrix4fv(P.u.V,false,V);gl.uniformMatrix4fv(P.u.S,false,LV);gl.uniform3fv(P.u.E,eye);gl.uniform3fv(P.u.L,SUN);gl.uniform1i(P.u.H,0);for(const k of['fog','lo','hi','sun'])gl.uniform3fv(P.u[k],env[k]);gl.uniform4fv(P.u.O,env.o);all();lastV=V;
+  gl.bindTexture(gl.TEXTURE_2D,stex);gl.useProgram(P.p);gl.uniformMatrix4fv(P.u.V,false,V);gl.uniformMatrix4fv(P.u.S,false,LV);gl.uniform3fv(P.u.E,eye);gl.uniform3fv(P.u.L,SUN);gl.uniform1i(P.u.H,0);for(const k of['fog','lo','hi','sun'])gl.uniform3fv(P.u[k],env[k]);gl.uniform4fv(P.u.O,env.o);gl.uniform1f(P.u.W,low?1:0);things();drawMap(map,V,eye);if(CAM)askHidden(V);lastV=V;
   gl.depthFunc(gl.LEQUAL);gl.useProgram(Q.p);gl.uniform3fv(Q.u.X,x);gl.uniform3fv(Q.u.Y,y);gl.uniform3fv(Q.u.Z,z);gl.uniform2f(Q.u.F,k*asp,k);gl.uniform1f(Q.u.t,t);gl.uniform3fv(Q.u.hz,env.hz);gl.uniform3fv(Q.u.tp,env.top);gl.uniform4fv(Q.u.O,env.o);gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.useProgram(F.p);gl.uniformMatrix4fv(F.u.V,false,V);gl.uniform3fv(F.u.E,eye);gl.uniform1f(F.u.t,t);gl.uniform1f(F.u.R,H);gl.uniform4f(F.u.col,...env.bits,env.o[3]);gl.drawArrays(gl.POINTS,0,PHONE?250:700);gl.depthMask(true)}
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.useProgram(F.p);gl.uniformMatrix4fv(F.u.V,false,V);gl.uniform3fv(F.u.E,eye);gl.uniform1f(F.u.t,t);gl.uniform1f(F.u.R,H);gl.uniform4f(F.u.col,...env.bits,env.o[3]);gl.drawArrays(gl.POINTS,0,PHONE||low?200:700);gl.depthMask(true)}
 
 /* ================= HUD ================= */
 let toastT=0,flash=0,left=0,itTime=0,tagsOnMe=0,myTags=0,bonks=0;
@@ -1178,7 +1190,6 @@ const pool=[];
 function labels(){let n=0;const W=innerWidth,H=innerHeight,put=(p,text,cls)=>{const v=lastV,w=v[3]*p[0]+v[7]*p[1]+v[11]*p[2]+v[15];if(w<.5)return;const x=(v[0]*p[0]+v[4]*p[1]+v[8]*p[2]+v[12])/w,y=(v[1]*p[0]+v[5]*p[1]+v[9]*p[2]+v[13])/w;if(Math.abs(x)>1.1||Math.abs(y)>1.1)return;
     const e=pool[n]||(pool[n]=$('labels').appendChild(document.createElement('div')));n++;e.className=cls;if(e.textContent!==text)e.textContent=text;e.style.display='';e.style.transform=`translate(${((x+1)/2*W).toFixed(1)}px,${((1-y)/2*H).toFixed(1)}px) translate(-50%,-100%)`};
   if(lastV){const a=areaOf(me.p);for(const g of GATES)if(g.from===a&&len(sub(g.p,me.p))<34)put(g.p,'To '+g.name,'gate');
-    if(a===4)for(const q of SHOP)if(len(sub(q.p,me.p))<7)put(add(q.p,[0,.62,0]),q.name+(cos.own[q.kind+q.id]?(cos[q.kind]===q.id?' (wearing)':' (yours)'):', '+q.cost),'');
     for(const b of bots)if(b.remote&&!b.off&&areaOf(b.p)===a)put(add(b.p,[0,.95,0]),b.talk?'((( '+b.name+' )))':b.name,b.talk?'talk':'')}
   for(;n<pool.length;n++)pool[n].style.display='none'}
 let lastArea=0;
@@ -1188,7 +1199,7 @@ function hud(dt){
   const hot=it[my],R=$('role');R.className='big'+(hot?' it':'');const live=[...Array(N).keys()].filter(here),free=live.filter(i=>!it[i]).length,hunters=live.length-free;
   let nd=1e9,nn='';for(const i of live)if(i!==my&&it[i]!==hot&&areaOf(posOf(i))===ar){const d=len(sub(posOf(i),me.p));if(d<nd){nd=d;nn=nameOf(i)}}const D=nn?Math.round(nd)+' m away':'in another map';
   R.textContent=live.length<2?'Waiting for players. Share your room code.':!hunters?'Get ready':gm==='tag'?(hot?'You’re it. Tag someone!':(nn||'It')+' is '+(nn?'it, ':'')+D):hot?`You’re infected. ${free} left, ${nn?'nearest ':''}${D}`:`${free} survivors, infected ${D}`;
-  if(($('flakes').dataset.n|0)!==cos.flakes+1){$('flakes').dataset.n=cos.flakes+1;$('flakes').textContent=cos.flakes+(cos.flakes===1?' snowflake':' snowflakes')}
+
   if(toastT>0&&(toastT-=dt)<=0)$('toast').style.opacity=0;flash=Math.max(0,flash-dt*1.4);$('flash').style.opacity=flash*.8;
   const T=$('turn');T.style.opacity=mode==='cam'?Math.min(1,Math.abs(steer)*1.3):0;T.style.fontSize=46+Math.abs(steer)*60+'px';T.textContent=steer<0?'‹':'›';T.style.left=steer<0?'24px':'auto';T.style.right=steer<0?'auto':'24px';
   const c=$('map').getContext('2d'),MA=AREAS[areaOf(me.p)].a,k=150/(MA+1);c.clearRect(0,0,300,300);c.save();c.beginPath();c.arc(150,150,148,0,7);c.clip();c.fillStyle='rgba(14,25,52,.85)';c.fillRect(0,0,300,300);
@@ -1207,10 +1218,10 @@ function pause(){state='pause';$('pHead').textContent='Paused';$('pMsg').textCon
 function resume(){if(after==='again'){after=null;begin();return}state='play';show();lock()}
 function over(){if(net.on){if(!net.up)nextRound();return}state='over';$('pMenu').textContent='Menu';after='again';$('hud').classList.add('hide');const clean=tagsOnMe===0,all=[...Array(N).keys()].every(i=>!here(i)||it[i]);$('pHead').textContent=clean?'You survived!':all?'Everyone’s infected':'Time’s up';
   $('pMsg').textContent=(gm==='inf'?(clean?'Nobody caught you all round. ':`You lasted ${Math.round(caughtAt)} seconds before you were infected. `):`You were it for ${Math.round(itTime)} of ${CFG.round} seconds. `)+`You tagged ${myTags} ${myTags===1?'yeti':'yetis'}, landed ${bonks} ${bonks===1?'throw':'throws'} and got caught ${tagsOnMe} ${tagsOnMe===1?'time':'times'}.`;$('pGo').textContent='Play again';show('pause');document.exitPointerLock?.()}
-function toMenu(){state='menu';after=null;rid++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}lm=raw=null;seen=[0,0];cal=null;lastRes=0;fps=0;hfps=lastH=cfps=lastF=camTry=camAt=0;fin.forEach(f=>{f.t=-1e9;f.lm=null;f.curl=null});if(net.peer)netStop();newFilt();show('menu')}
+function toMenu(){state='menu';after=null;rid++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null}lm=raw=null;seen=[0,0];cal=null;lastRes=0;fps=0;hfps=lastH=cfps=lastF=0;fin.forEach(f=>{f.t=-1e9;f.lm=null;f.curl=null});if(net.peer)netStop();newFilt();show('menu')}
 function recal(){calLow=0;after='resume';state='cal';calP=0;show('cal')}
-const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
-for(const k of['nm','gm','nb','diff','tq','skin','reach','tsens','smo','neck','easy','dep']){const v=store('yt_'+k);if(v)$(k).value=v;if(!$(k).value&&$(k).tagName==='SELECT')$(k).selectedIndex=0;$(k).addEventListener('change',()=>store('yt_'+k,$(k).value))}
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}}
+for(const k of['nm','gm','nb','diff','tq','skin','reach','tsens','smo','neck','easy','dep','gfx']){const v=store('yt_'+k);if(v)$(k).value=v;if(!$(k).value&&$(k).tagName==='SELECT')$(k).selectedIndex=0;$(k).addEventListener('change',()=>{store('yt_'+k,$(k).value);if(k==='gfx'){store('yt_low','0');store('yt_res','1');if(state==='menu'&&!net.on)location.reload();else toast('New graphics start after you reload the page')}})}
 const pmShow=()=>{document.querySelectorAll('.join').forEach(e=>e.classList.toggle('hide',$('pm').value!=='join'));$('roomTip').classList.toggle('hide',$('pm').value==='solo')};$('pm').onchange=pmShow;
 {const c=new URLSearchParams(location.search).get('room');if(c){$('pm').value='join';$('code').value=c.slice(0,5).toUpperCase()}pmShow()}
 let starting=false;
@@ -1228,7 +1239,7 @@ $('goKey').onclick=()=>go('key');$('goCam').onclick=()=>go('cam');
 $('calBack').onclick=toMenu;$('pMenu').onclick=toMenu;$('pGo').onclick=resume;
 function sim(dt){
   if(mode==='cam'){applyCam(dt);applyFingers(dt)}else applyKeys(dt);turnKeys(dt);
-  grabRopes(dt);drafts(dt);stepMe(dt);stepRopes(dt);grabProps(dt);stepProps(dt);stepShop(dt);myStun-=dt;if(it[my])itTime+=dt;
+  grabRopes(dt);drafts(dt);stepMe(dt);stepRopes(dt);grabProps(dt);stepProps(dt);myStun-=dt;if(it[my])itTime+=dt;
   if(net.on)netTick(dt);
   if(net.up)return;                                                   // the host decides the rest
   for(const b of bots)if(!b.off&&!b.remote)stepBot(b,b.id,dt);
@@ -1245,10 +1256,13 @@ function between(k,draw){if(!was)return draw();const now=pose3(),w=was;
   const M={p:lerp3(w.p,now.p,k),y:turn3(w.y,now.y,k),x:w.x+(now.x-w.x)*k,h:now.h.map((h,i)=>lerp3(w.h[i],h,k)),b:now.b.map((q,i)=>{const a=w.b[i];return a&&a.b===q.b?{b:q.b,p:lerp3(a.p,q.p,k),y:turn3(a.y,q.y,k),h:q.h&&a.h?q.h.map((z,j)=>lerp3(a.h[j],z,k)):q.h}:q}),o:now.o.map((p,i)=>lerp3(w.o[i],p,k))};
   ropeK=k;set(M);try{draw()}finally{set(now);ropeK=1}}
 let ropeK=1;
-function render(t,dt=0){for(const k in MS)MS[k].c=0;{const e=state==='menu'?[0,3,0]:me.p;drawRopes(e);scenery(t,e)}drawProps(t);for(const b of bots)if(!b.off)yeti(b,b.id,t);mixEnv(state==='menu'?[0,0,0]:me.p,dt?1-Math.exp(-dt*3.5):1);
+function render(t,dt=0){for(const k in MS)MS[k].c=0;
+  if(state==='menu'||(state==='cal'&&after!=='resume'))CAM=null;else{const c=Math.cos(me.pitch),f=fwd(me.yaw),asp=innerWidth/innerHeight,fov=asp>1?1.45:2.05,a=Math.min(1.5,Math.atan(Math.tan(fov/2)*Math.hypot(1,Math.min(asp,2.4)))+.06);CAM={p:me.p,f:norm([f[0]*c,Math.sin(me.pitch-.12-CFG.viewBack*.4),f[2]*c]),c:Math.cos(a),s:Math.sin(a)};occStart(CAM.p,CAM.f)}
+  {const e=state==='menu'?[0,3,0]:me.p;drawRopes(e);scenery(t,e)}drawProps(t);for(const b of bots)if(!b.off&&vis(b.p,1.6)&&!yetiHid(b))yeti(b,b.id,t);mixEnv(state==='menu'?[0,0,0]:me.p,dt?1-Math.exp(-dt*3.5):1);
   if(state==='menu'||(state==='cal'&&after!=='resume')){const a=t*.06;draw(t,[Math.sin(a)*17,6,Math.cos(a)*17],[-Math.sin(a),-.22,-Math.cos(a)],[0,1,0])}
   else{arms();const c=Math.cos(me.pitch),f=fwd(me.yaw);const bk=CFG.viewBack,eye=resolve(sweep(me.p,add(me.p,[-f[0]*bk,.08+bk*.55,-f[2]*bk])).p,.12,me.p[1]).p;draw(t,eye,[f[0]*c,Math.sin(me.pitch-.12-bk*.4),f[2]*c],[0,1,0])}}
-function frame(ms){requestAnimationFrame(frame);const dt=Math.min(.1,(ms-last)/1000||0);last=ms;const tNow=performance.now();
+function frame(ms){requestAnimationFrame(frame);if(mode==='cam'&&state!=='menu'&&ms-last<9.5&&ms>last)return;             // very fast screens: 60-80 pictures a second is plenty, the rest goes to tracking
+  const dt=Math.min(.1,(ms-last)/1000||0);last=ms;const tNow=performance.now();
   if(mode==='cam'&&stream&&(state!=='menu'))track(performance.now());
   if(state==='cal')calibrate(dt);
   autoRes(dt);const live=state==='play'||(net.on&&(state==='pause'||(state==='cal'&&after==='resume')));
@@ -1259,7 +1273,7 @@ spawn();requestAnimationFrame(frame);
 /* browsers stop drawing hidden tabs. Keep the room alive for everyone else if you switch tabs */
 {const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),40)'],{type:'text/javascript'})));let l=0;w.onmessage=()=>{const n=performance.now(),d=Math.min(.1,(n-l)/1000);l=n;
   if(document.hidden&&net.on&&state!=='menu'){for(let a=d;a>0;a-=STEP){sim(STEP);if(left<=0&&!net.up)over()}last=n}}}
-window.game={cos,SHOP,DRAFT,MILL,SKY,floorAt,dist,near,sweep,fin,props,pad,between,PHONE,gotFace,get torso(){return[me.torso,me.head,steer]},ropes,crackAt,DEEP,net,voices,AREAS,GATES,areaOf,tag,resolve,get my(){return my},get res(){return resK},feed(L,W,asp,dt){this.clk=(this.clk||1000)+dt*1000;gotPose(L,W,asp,this.clk)},set now(v){NOW=v},set lm(v){lm=v},me,CFG,key,sim,get bots(){return bots},get state(){return state},get it(){return it},set it(v){it=Array.from({length:N},(_,i)=>i===v)},get track(){return{fps,worker:!!TR?.pose?.w,hands:!!TR?.hands?.w}},set gm(v){gm=v},render,hud,set cal(v){cal=v},get raw(){return raw},set mode(v){mode=v},set jump(v){jump=v},get left(){return left},set left(v){left=v}};
+window.game={DRAFT,MILL,SKY,floorAt,dist,near,sweep,fin,props,pad,between,PHONE,gotFace,get torso(){return[me.torso,me.head,steer]},ropes,crackAt,DEEP,net,voices,AREAS,GATES,areaOf,tag,resolve,get my(){return my},set occ(v){occOn=v},get hid(){return[...WORLD.L,...CLOUDS.L].filter(c=>c.on===occN&&c.hid).length+' blocks, '+bots.filter(b=>b.oc?.on===occN&&b.oc.hid).length+' yetis'},get low(){return low},set low(v){low=v},get res(){return resK},feed(L,W,asp,dt){this.clk=(this.clk||1000)+dt*1000;gotPose(L,W,asp,this.clk)},set now(v){NOW=v},set lm(v){lm=v},me,CFG,key,sim,get bots(){return bots},get state(){return state},get it(){return it},set it(v){it=Array.from({length:N},(_,i)=>i===v)},get track(){return{fps,worker:!!TR?.pose?.w,hands:!!TR?.hands?.w}},set gm(v){gm=v},render,hud,set cal(v){cal=v},get raw(){return raw},set mode(v){mode=v},set jump(v){jump=v},get left(){return left},set left(v){left=v}};
 </script>
 </body>
 </html>
