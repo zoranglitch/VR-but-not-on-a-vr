@@ -122,7 +122,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--ice);padding:4px 0}
     <label for="tsens">Turn speed</label><input id="tsens" type="range" min=".4" max="2" step=".1" value="1">
   </div></details>
   <details><summary>Controls</summary>
-  <p class="small">Camera: push off the ground to run, and pull down on walls and trees to climb. To jump, shove both hands down fast. Make a fist to grab a rope, vine or prop. Pull down hand over hand to climb a rope, or open your hand mid-swing to throw a prop. Turn your head to steer: the further you turn it, the faster you spin, up to the head turn limit in Settings. C resets your floor height. Your video is processed on this device and never sent to other players.</p>
+  <p class="small">Camera: push off the ground to run, and pull down on walls and trees to climb. To jump, lift both hands, then push them down together. It works while you run too. Make a fist to grab a rope, vine or prop. Pull down hand over hand to climb a rope, or open your hand mid-swing to throw a prop. Turn your head to steer: the further you turn it, the faster you spin, up to the head turn limit in Settings. C resets your floor height. Your video is processed on this device and never sent to other players.</p>
   <p class="small">Keyboard: mouse looks, W/S swing your arms, Space jumps, hold E facing a wall or tree to climb. Hold a mouse button to grab a rope, vine or prop, and let go to throw. On a rope, W climbs up, S goes down, Q swings, and Space leaps off.</p>
   <p class="small">Phone or tablet: left thumb moves, right thumb looks. Push into a wall to climb it. Grab picks up a prop or rope, tap it again to throw or let go. On a rope, push the stick up to climb.</p>
   <p class="small">All: V turns your microphone on or off in a room, Esc pauses. You start in the old windmill: jump onto the glowing millstone and the whirlwind lifts you to the foot of the giant tree in Cloud Tops. Fall from high up there and your glider opens: it flies where you look. The golden columns of warm air lift you off the ground and back up. Glowing tunnels in the forest walls lead to the other maps.</p></details>
@@ -210,7 +210,7 @@ const G={box:boxG(),sph:sphG(),cyl:cylG(),cone:cylG(0,9)};
 const AREAS=[
   {name:'Frost Hollow',x:0,z:0,g:1,   env:{fog:[.42,.5,.72],hz:[.55,.55,.74],top:[.06,.1,.27],lo:[.24,.25,.42],hi:[.42,.52,.78],sun:[1.05,.72,.5],bits:[.95,.98,1],o:[.013,1,1,.7]}},
   {name:'Red Canyon',  x:0,z:-88,a:50,g:1, env:{fog:[.88,.6,.45],hz:[.98,.7,.5],top:[.3,.42,.7],lo:[.4,.24,.24],hi:[.55,.5,.6],sun:[1.15,.88,.62],bits:[1,.8,.6],o:[.012,0,0,.25]}},
-  {name:'Crystal Caves',x:60,z:0,g:1, env:{fog:[.09,.07,.2],hz:[.1,.08,.2],top:[.03,.02,.08],lo:[.5,.36,.82],hi:[.72,.68,1.15],sun:[0,0,0],bits:[.5,1,.95],o:[.026,0,0,.45]}},
+  {name:'Crystal Caves',x:60,z:0,g:1, env:{fog:[.15,.12,.31],hz:[.15,.12,.31],top:[.03,.02,.08],lo:[.98,.8,1.4],hi:[1.3,1.22,1.85],sun:[0,0,0],bits:[.5,1,.95],o:[.026,0,0,.45]}},
   {name:'Lantern City',x:0,z:60,g:1,  env:{fog:[.16,.17,.34],hz:[.4,.28,.45],top:[.04,.05,.16],lo:[.36,.3,.5],hi:[.55,.56,.85],sun:[.5,.45,.62],bits:[1,.8,.5],o:[.014,0,1,.3]}},
   {name:'Cloud Tops',  x:-7.75,z:15.25,a:62,y:40,g:.38,env:{fog:[.78,.85,.98],hz:[1,.84,.85],top:[.35,.55,.92],lo:[.42,.42,.62],hi:[.5,.56,.76],sun:[.46,.36,.28],bits:[1,1,1],o:[.009,0,0,.5]}}];
 AREAS.forEach(a=>{a.sol=[];a.a=a.a||CFG.arena;a.m=a.a/22});
@@ -231,6 +231,7 @@ function bake(g,p,yaw,s,col,j=.05){const c=Math.cos(yaw),n=Math.sin(yaw);let k=1
 const SNOW=[.7,.78,.9],BARK=[.36,.25,.24],ICE=[.42,.66,.86],ROCK=[.4,.43,.56],PINE=[.13,.36,.37],WOOD=[.55,.36,.25];
 function box(x,y,z,w,h,d,col,yaw=0,snow=true){solids.push({t:0,c:[OX+x,OY+y+h/2,OZ+z],h:[w/2,h/2,d/2],cs:Math.cos(yaw),sn:Math.sin(yaw)});
   bake('box',[x,y+h/2,z],yaw,[w,h,d],col);if(snow)bake('box',[x,y+h+.03,z],yaw,[w+.12,.14,d+.12],TOP,.02)}
+const slope=(x,y,z,r,h)=>solids.push({t:4,x:OX+x,z:OZ+z,r,h,y0:OY+y,y1:OY+y+h});
 function cyl(x,y,z,r,h,col,snow,pass){solids.push({t:1,x:OX+x,z:OZ+z,r,y0:OY+y,y1:OY+y+h,pass});bake('cyl',[x,y+h/2,z],0,[r,h,r],col);if(snow)bake('cyl',[x,y+h+.02,z],0,[r+.06,.12,r+.06],TOP,.02)}
 /* outer walls. gaps = sides that have a tunnel: 0 north, 1 south, 2 west, 3 east */
 const RAISE=[9,8,7,8,24];
@@ -248,7 +249,7 @@ function tower(x,z,r,R,h,doors,c1,c2,n=30){solids.push({t:3,x:OX+x,z:OZ+z,r,R,y0
   for(let i=0;i<n;i++){const a=(i+.5)/n*6.2832,cx=x+Math.cos(a)*m,cz=z+Math.sin(a)*m,wd=6.2832*R/n*1.03,put=(y0,y1)=>{if(y1-y0>.02)bake('box',[cx,(y0+y1)/2,cz],-a,[R-r,y1-y0,wd],i%2?c1:c2,.04)};
     let y=0;for(const[da,w,y0,y1]of doors.filter(d=>Math.abs(Math.atan2(Math.sin(a-d[0]),Math.cos(a-d[0])))<d[1]).sort((p,q)=>p[2]-q[2])){put(y,y0);y=y1}put(y,h)}}
 function tree(x,z,r,h,plat){cyl(x,0,z,r,h,BARK);
-  bake('cone',[x,.2,z],0,[r*1.7,.6,r*1.7],BARK);
+  bake('cone',[x,.2,z],0,[r*1.7,.6,r*1.7],BARK);slope(x,0,z,r*1.7*.83,.5);
   for(let i=0;i<3;i++){const w=(2.7-i*.7)*(r+.45);bake('cone',[x,h+.7+i*1.25,z],i,[w,2.2,w],PINE,.12);bake('cone',[x,h+1.32+i*1.25,z],i,[w*.5,1.1,w*.5],SNOW,.03)}
   if(plat)cyl(x,plat,z,r+1.5,.35,WOOD,true,true)}
 { const A=CFG.arena;
@@ -316,16 +317,16 @@ function face(P,col){const n=norm(cross(sub(P[1],P[0]),sub(P[2],P[0])));for(cons
   for(const[k,i,t,sd,y]of[[0,1,.2,1,-4],[0,2,.6,-1,-6.5],[0,3,.8,1,-5],[0,4,.6,-1,-3.5],[0,6,.3,1,-6],[1,1,.2,1,-5],[2,1,.2,-1,-4.5],[3,1,.9,1,-6],[4,1,.9,-1,-5],[5,1,.1,1,-4]]){const p=along(CRACKS[k],i,t);box(p.x-p.uz*sd*(p.w+.2),y,p.z+p.ux*sd*(p.w+.2),2.6,.6,2.6,R1,Math.atan2(p.ux,p.uz))}
   for(const[k,i,t,sd]of[[0,1,.85,1],[0,2,.35,-1],[0,3,.05,1],[0,3,.65,-1],[0,4,.35,1],[0,5,.2,-1],[0,5,.85,1],[0,6,.6,-1],[1,1,.35,-1],[1,2,.5,1],[2,1,.3,1],[2,2,.5,-1],[3,1,.15,1],[3,2,.4,-1],[4,1,.2,1],[4,2,.4,-1],[5,1,.75,-1],[5,2,.5,1]]){
     const p=along(CRACKS[k],i,t),nx=-p.uz*sd,nz=p.ux*sd,ex=p.x+nx*(p.w+.9)+p.ux*1.5,ez=p.z+nz*(p.w+.9)+p.uz*1.5,ax=p.x+nx*(p.w-1),az=p.z+nz*(p.w-1),H=2.9;
-    cyl(ex,0,ez,.16,H+.3,WOOD,false);bake('box',[(ex+ax)/2,H,(ez+az)/2],Math.atan2(-(ez-az),ex-ax),[Math.hypot(ex-ax,ez-az)+.4,.2,.2],WOOD);
+    cyl(ex,0,ez,.16,H+.3,WOOD,false);bake('box',[(ex+ax)/2,H,(ez+az)/2],Math.atan2(-(ez-az),ex-ax),[Math.hypot(ex-ax,ez-az)+.4,.2,.2],WOOD);{const w=Math.atan2(-(ez-az),ex-ax);solids.push({t:0,c:[OX+(ex+ax)/2,OY+H,OZ+(ez+az)/2],h:[Math.hypot(ex-ax,ez-az)/2+.2,.1,.1],cs:Math.cos(w),sn:Math.sin(w),pass:true})}
     hang(ax,H-.1,az,H+DEEP-.9,false)}}
 /* ---- Crystal Caves ---- (color above 1.2 glows) */
 { inArea(2);TOP=[.3,.27,.46];const R=[.25,.22,.38],R2=[.19,.17,.31],CY=[.5,1.9,2],MG=[1.9,.6,1.7],GR=[.7,1.9,.9];ground([.24,.21,.36]);walls(R,[2],10,11);
   box(0,9,0,48,1.2,48,R2,0,false);
-  for(const[x,z,r]of[[-9,-9,1.6],[9,-8,1.9],[-8,10,1.7],[10,10,1.5],[0,0,2.4],[-16,2,1.2],[17,0,1.3],[1,-16,1.4],[2,17,1.2]]){cyl(x,0,z,r,9,R,false);bake('cone',[x,.8,z],0,[r*1.6,1.7,r*1.6],R2);
+  for(const[x,z,r]of[[-9,-9,1.6],[9,-8,1.9],[-8,10,1.7],[10,10,1.5],[0,0,2.4],[-16,8.5,1.2],[17,0,1.3],[1,-16,1.4],[2,17,1.2]]){cyl(x,0,z,r,9,R,false);bake('cone',[x,.8,z],0,[r*1.6,1.7,r*1.6],R2);slope(x,0,z,r*1.6*.97,1.65);
     cyl(x,3.1,z,r+1.7,.4,R2,true,true);if(r>1.5)cyl(x,5.8,z,r+1.3,.4,R2,true,true)}
-  const crystal=(x,z,h,c)=>{solids.push({t:1,x:OX+x,z:OZ+z,r:.35,y0:0,y1:h*.7});for(let i=0;i<4;i++){const a=i*1.7+x;bake('cone',[x+Math.cos(a)*.3*(i>0),h*(i?.28:.5),z+Math.sin(a)*.3*(i>0)],a,[.36,h*(i?.56:1),.36],c,.15)}};
+  const crystal=(x,z,h,c)=>{slope(x,0,z,.72,h*.95);for(let i=0;i<4;i++){const a=i*1.7+x;bake('cone',[x+Math.cos(a)*.3*(i>0),h*(i?.28:.5),z+Math.sin(a)*.3*(i>0)],a,[.36,h*(i?.56:1),.36],c,.15)}};
   [[-4,-6,1.8,CY],[5,-3,2.4,MG],[-12,-2,2,GR],[13,-14,2.6,CY],[-14,-15,2.2,MG],[15,5,2,CY],[-4,6,1.6,MG],[6,6,2.1,GR],[-15,15,2.6,CY],[16,17,2.2,MG],[-2,13,1.8,GR],[7,-18,2,GR],[-19,-7,1.7,CY]].forEach(a=>crystal(...a));
-  for(let i=0;i<34;i++)bake('cone',[sr(-20,20),8.4,sr(-20,20)],0,[sr(.2,.6),-sr(1,2.8),sr(.2,.6)],i%7?R2:CY);
+  for(let i=0;i<34;i++){const x=sr(-20,20),z=sr(-20,20),w=sr(.2,.6),h=sr(1,2.8);bake('cone',[x,8.4+h*.15,z],0,[w,-h,sr(.2,.6)],i%7?R2:CY);solids.push({t:1,x:OX+x,z:OZ+z,r:w*.5,y0:8.4-h*.2,y1:9})}
   const shroom=(x,z,h,c)=>{cyl(x,0,z,.25,h,[.55,.5,.65],false);solids.push({t:1,x:OX+x,z:OZ+z,r:1.3,y0:h,y1:h+.3,pass:true});bake('sph',[x,h+.05,z],0,[1.35,.42,1.35],c)};
   shroom(-5,-13,1.7,MG);shroom(5,12,2,CY);shroom(12,1,1.6,GR);shroom(-12,6,2.2,MG);shroom(-19,14,1.8,GR);shroom(18,-7,2.3,MG);
   for(const[x,z,w,h]of[[-6,1,2,1.2],[5,-10,1.8,1.5],[13,14,2.2,1.6],[-14,-7,2,1.4]])box(x,0,z,w,h,w,R,x)}
@@ -349,14 +350,14 @@ const LOW=stat;stat=[];
   // the old cloud steps, spread out over the bigger map
   [[-6,-5,1.6,2.2,PK],[4,-8,2.8,2,BL],[10,-2,4,2.4,W],[7,7,5.4,2.1,PK],[-2,10,6.6,2.3,BL],[-10,6,7.8,2.2,W],[-12,-3,9,2.4,PK],[-4,-12,9.8,2,BL],[5,-14,8.4,2.2,W],[14,-11,6.4,2.4,PK],[16,8,3,2,BL],[-9,12,4.4,2,PK],[-16,-14,3.6,2.4,W],[12,16,7.4,2.2,W]].forEach(([x,z,y,q,c])=>puff(x*2.1,z*2.1,y,q*1.25,c));
   // floating islands to glide to, each with a little lantern tree
-  for(let i=0;i<20;i++){const a=i*2.4,q=26+(i*7.3)%28,x=clamp(Math.cos(a)*q,-52,52),z=clamp(Math.sin(a)*q,-52,52),y=4+(i*5.7)%19,R=2.8+(i%3)*.7;puff(x,z,y,R,[W,PK,BL,GD][i%4],7);bake('cone',[x,y-.9,z],0,[R*.7,-2.2,R*.7],[.8,.74,.9],.03);if(i%2){cyl(x+.6,y+.4,z-.5,.13,1.9,[.62,.5,.56],false);bake('puf',[x+.6,y+2.7,z-.5],0,[.75,.6,.75],[.62,.86,.8],.04);bake('puf',[x+1.1,y+2.2,z-.2],0,[.16,.2,.16],[2,1.5,.7],0)}}
+  for(let i=0;i<20;i++){const a=i*2.4,q=26+(i*7.3)%28,x=clamp(Math.cos(a)*q,-52,52),z=clamp(Math.sin(a)*q,-52,52),y=4+(i*5.7)%19,R=2.8+(i%3)*.7;puff(x,z,y,R,[W,PK,BL,GD][i%4],7);bake('cone',[x,y-.9,z],0,[R*.7,-2.2,R*.7],[.8,.74,.9],.03);solids.push({t:1,x:OX+x,z:OZ+z,r:R*.36,y0:OY+y-1.6,y1:OY+y});if(i%2){cyl(x+.6,y+.4,z-.5,.13,1.9,[.62,.5,.56],false);bake('puf',[x+.6,y+2.7,z-.5],0,[.75,.6,.75],[.62,.86,.8],.04);bake('puf',[x+1.1,y+2.2,z-.2],0,[.16,.2,.16],[2,1.5,.7],0)}}
   for(const[x,z,h,c]of[[-34,-22,9,BL],[30,14,12,PK],[-24,26,14,W],[12,38,8,BL],[38,-28,16,W]]){cyl(x,0,z,.9,h,c,false);cyl(x,h,z,2.4,.4,c,true,true)}
   for(let i=0;i<34;i++)bake('puf',[sr(-60,60),0,sr(-60,60)],0,[sr(1.2,3.4),sr(.15,.5),sr(1.2,3.4)],W,.02);
   [[1.5,.45,.45],[1.5,.95,.4],[.5,1.4,.6],[.45,.8,1.6]].forEach((c,j)=>{for(let i=0;i<26;i++){const a=i/25*Math.PI,q=24-j*1.1;bake('box',[-52+j*.01,Math.sin(a)*q-.3,Math.cos(a)*q],0,[1.1,1.15,3.4],c,0)}});
   /* The Moonpear: a giant pale tree. Three round decks, a spiral of cloud steps, vines between the decks, and glowing pears */
   const BK=[.78,.68,.72],BK2=[.66,.55,.62],DK=[.7,.56,.5],LF=[[.55,.82,.78],[.66,.9,.8],[.5,.72,.82],[.98,.8,.86]];
   let y0=0;for(const[y1,q]of[[7,5.4],[14,4.9],[21,4.4],[28,3.9],[35,3.3],[42,2.7],[49,2]]){cyl(0,y0,0,q,y1-y0+.05,y1%2?BK:BK2,false);for(let i=0;i<7;i++){const a=i*.9+y1*.3;bake('puf',[Math.cos(a)*q*.93,(y0+y1)/2,Math.sin(a)*q*.93],a,[.55,(y1-y0)*.62,.55],i%2?BK2:BK,.03)}y0=y1}
-  for(let i=0;i<9;i++){const a=i*.698+.35;if(Math.abs(Math.sin(a))<.45)continue;bake('puf',[Math.cos(a)*6.1,.3,Math.sin(a)*6.1],-a,[2.6,.9,.8],BK2,.03)}                       // roots, leaving both winds clear
+  for(let i=0;i<9;i++){const a=i*.698+.35;if(Math.abs(Math.sin(a))<.45)continue;bake('puf',[Math.cos(a)*6.1,.3,Math.sin(a)*6.1],-a,[2.6,.9,.8],BK2,.03);solids.push({t:0,c:[OX+Math.cos(a)*6.1,OY+.35,OZ+Math.sin(a)*6.1],h:[2.05,.62,.55],cs:Math.cos(-a),sn:Math.sin(-a)})}                       // roots, leaving both winds clear
   const vines=[[1.05,2.09,4.2,5.23],[.5,1.8,3.6,4.9],[1.2,2.7,4.4,5.8]];
   [[14,9.6],[27,8.8],[40,8]].forEach(([y,R],k)=>{solids.push({t:1,x:OX,z:OZ,r:R,y0:OY+y,y1:OY+y+.4,pass:true});bake('cyl',[0,y+.2,0],0,[R,.4,R],DK,.03);for(let i=0;i<18;i++){const a=i/18*6.2832;bake('puf',[Math.cos(a)*R*.97,y+.25,Math.sin(a)*R*.97],0,[1.25,.5,1.25],LF[(i+k)%4],.04)}
     for(let i=0;i<6;i++){const a=i*1.047+k;bake('box',[Math.cos(a)*R*.55,y-.5,Math.sin(a)*R*.55],-a,[R*.8,.5,.4],BK2,.03)}
@@ -407,6 +408,7 @@ function dist(s,p){
     if(ey>0){const q=Math.max(0,rd),d=Math.hypot(q,ey);return{d,n:[u[0]*out*q/d,ey/d,u[1]*out*q/d]}}return{d:rd,n:[u[0]*out,0,u[1]*out]}}
   if(s.t===2){const A=AREAS[1],k=crackAt(p[0]-A.x,p[2]-A.z),y=p[1],b=-k.d;                       // canyon ground: solid below 0 except inside the cracks
     if(y>0&&b>0){const d=Math.hypot(y,b);return{d,n:[k.nx*b/d,y/d,k.nz*b/d]}}return y>b?{d:y,n:[0,1,0]}:{d:b,n:[k.nx,0,k.nz]}}
+  if(s.t===4){const dx=p[0]-s.x,dz=p[2]-s.z,l=Math.hypot(dx,dz)||1e-4,L=Math.hypot(s.r,s.h),y=p[1]-s.y0;return{d:y<-.3?9:(l*s.h+y*s.r-s.r*s.h)/L,n:[dx/l*s.h/L,s.r/L,dz/l*s.h/L]}}                   // cone
   if(s.t===0){const dx=p[0]-s.c[0],y=p[1]-s.c[1],dz=p[2]-s.c[2],l=[s.cs*dx-s.sn*dz,y,s.sn*dx+s.cs*dz],q=[0,0,0];let best=-1e9,ax=0,out=0;
     for(let i=0;i<3;i++){const e=Math.abs(l[i])-s.h[i];if(e>best){best=e;ax=i}if(e>0){q[i]=e*Math.sign(l[i]);out+=e*e}}
     let n,d;if(out>0){d=Math.sqrt(out);n=mul(q,1/d)}else{d=best;n=[0,0,0];n[ax]=Math.sign(l[ax])||1}
@@ -474,6 +476,7 @@ function glide(dt){const p=me.p,warm=areaOf(p)===4&&inWarm(p)&&!me.hands.some(h=
 const p0Draft=()=>me.p[1]<3&&inDraft(me.p,1.7)?.up;                       // no automatic hop onto the millstone: flying up is your choice
 const hanging=()=>me.hands.some(h=>h.rope);
 function stepMe(dt){
+  if(me.leap>0){me.leap-=dt;const g=resolve([me.p[0],me.p[1]-.4,me.p[2]],BR,me.p[1]);if((g.n&&g.n[1]>.5||me.hands.some(h=>h.on&&h.n[1]>.6))&&!me.hands.some(h=>h.rope)){me.leap=0;if(me.v[1]<CFG.maxJump*.95)me.v[1]=CFG.maxJump*.95;blip(180,420,.16,.14)}}
   const touch=[];
   for(const h of me.hands){
     const o=[...h.off],k=1-Math.exp(-dt*(mode==='cam'?110:42)),ku=1-Math.exp(-dt*(mode==='cam'?20:30));
@@ -983,7 +986,13 @@ function applyCam(dt){
   const one=[0,1].some(i=>me.clk-me.fast[i]<.02&&me.clk-me.fast[1-i]<.2),solo=[0,1].some(i=>dv[i]<-need*1.25&&drop(i)>.08&&NOW-raw.t[1-i]>110&&dv[1-i]<-.2);
   // pumping both arms over and over is running. For another jump, let your hands pause for a moment first
   me.pause=Math.abs(dv[0])<.3&&Math.abs(dv[1])<.3?(me.pause||0)+dt:0;if(slowEyes()?me.pause>0.3&&!me.run&&(me.beat||0)<0.3:me.pause>.16)me.fresh=me.clk;if(me.fresh&&slowEyes()&&me.clk-me.fresh>.7)me.fresh=0;
-  if((one||solo)&&!me.jumped){me.jumped=true;if(slowEyes()?me.fresh&&me.clk-(me.lastJump??-9)>1.2:me.clk-(me.lastJump??-9)>(me.fresh?.5:1.35)){me.shove=.42;me.lastJump=me.clk}me.fresh=0}if(both>-.1)me.jumped=false;
+  const Q0=me.jq||[],old=Q0.find(q=>q[0]>me.clk-.32),taking=old&&(dy[0]-old[1]>.05||dy[1]-old[2]>.05);                   // one hand is on its way up: you are running
+  if((one||solo)&&!me.jumped&&!taking){me.jumped=true;if(slowEyes()?me.fresh&&me.clk-(me.lastJump??-9)>1.2:me.clk-(me.lastJump??-9)>(me.fresh?.5:1.35)){me.shove=.42;me.lastJump=me.clk}me.fresh=0}if(both>-.1)me.jumped=false;
+  /* the clear way to jump: both hands go up, then both push down together. It works while running too.
+     Arms that take turns never count, because one is rising while the other falls */
+  {const Q=me.jq=me.jq||[];Q.push([me.clk,dy[0],dy[1]]);while(Q[0][0]<me.clk-.75)Q.shift();const top=i=>Q.reduce((a,b)=>b[i+1]>=a[i+1]?b:a),A=top(0),B=top(1),D=[A[1]-dy[0],B[2]-dy[1]],low=i=>Math.min(...Q.map(q=>q[i+1])),up=[dy[0]-low(0),dy[1]-low(1)];
+    const quick=(d,t)=>d/Math.max(.08,me.clk-t)>0.7,two=D[0]>0.26&&D[1]>0.26&&Math.abs(A[0]-B[0])<.4&&quick(D[0],A[0])&&quick(D[1],B[0])&&Math.max(A[1],B[2])>0.1;
+    if(two&&!taking&&up[0]<.06&&up[1]<.06&&me.clk-(me.lastJump??-9)>0.8){me.lastJump=me.clk;me.shove=.42;me.leap=.3;me.jumped=true;me.fresh=0;Q.length=0;Q.push([me.clk,dy[0],dy[1]])}}
   me.arm=[0,1].map(i=>[dy[i],raw.h[i][2]]);
   for(let i=0;i<2;i++){const h=me.hands[i],c=cal.h[i],T=clamp(filt.iv[i]*0.4,.012,.06),mv=filt.mv[i]+=(clamp((len(raw.v[i])-0.14)/0.3,0,1)-filt.mv[i])*(1-Math.exp(-dt*(len(raw.v[i])>0.14+0.3?40:9))),ah=Math.min(clamp((NOW-raw.t[i])/1000,0,0.28)+T,0.34)*CFG.lead*mv,r=raw.h[i].map((x,k)=>filt.g[i][k].soft(x+clamp(raw.v[i][k]*(k===2&&raw.zt?Math.min((NOW-raw.zt[i])/1000+T+.09,.42)*CFG.lead*mv*clamp((Math.abs(raw.v[i][2])-.15)/.25,0,1):ah),-.3,.3),T*SM1*0.7,(0.006+.06*SMO)*(k===2?1.25:1)+0.05*(1-mv),dt));      // calm when still, ahead of the camera delay when moving   // where the hand is now, not where the camera last saw it
     h.lost=seen[i]||raw.ok?.[i]?0:(h.lost||0)+dt;const down=r[1]-c[1]-floorFix;h.dn=down;
@@ -1325,7 +1334,8 @@ function arms(){const hot=it[my]&&state==='play',c=hot?[1,.45,.25]:skin,e=hot?.1
   me.hands.forEach((h,i)=>{const p=hp(h),s=i?1:-1,b=handAxes(h,i),sh=add(me.p,toWorld([s*.35,-.27,-.1])),wr=sub(p,mul(b.F,.085));
     const el0=elbow(sh,wr,toWorld(h.pole&&mode==='cam'?[h.pole[0]+s*.35,h.pole[1]*.5,h.pole[2]*.5]:[s*.9,-.2,-.1]),.5);
     const lift=clamp((h.off[1]-.15)/.5,0,1);if(lift>0){const o=toWorld([s*.34*lift,-.16*lift,.1*lift]);for(let k=0;k<3;k++){sh[k]+=o[k];el0[k]+=o[k]*.9}}const el=resolve(sweep(me.p,el0).p,.11,me.p[1]).p;
-    furArm(sh,el,wr,c,mid,e,true,.84,performance.now()/1000);drawHand(p,b,h.curl,paw,e*.6,1.08)})}
+    const E=CAM?CAM.p:me.p,gap=(a,z)=>{const d=sub(z,a),k=clamp(dot(sub(E,a),d)/(dot(d,d)||1),0,1);return len(sub(E,add(a,mul(d,k))))},front=dot(sub(mix(sh,el,.6),E),fwd(me.yaw))>-.1;
+    const block=front&&Math.min(gap(sh,el),gap(el,wr))<.2;h.fade=clamp((h.fade||0)+(block?.2:-.12),0,1);if(h.fade<.5)furArm(sh,el,wr,c,mid,e,true,.84,performance.now()/1000);if(len(sub(p,E))>.16)drawHand(p,b,h.curl,paw,e*.6,1.08)})}
 /* a patchwork kite with a wooden bar */
 function kite(p,yaw,c,t,e=0){const f=fwd(yaw),r=right(yaw),P=(x,y,z)=>[p[0]+r[0]*x+f[0]*z,p[1]+y,p[2]+r[2]*x+f[2]*z],Q=[c,[.97,.93,.84],mix(c,[1,.85,.45],.6)],w=Math.sin(t*7)*.03;
   for(const s of[-1,1])for(let i=0;i<3;i++)for(let j=0;j<2;j++){const x=.28+i*.5,y=.52-i*i*.06+w*i,z=.32-j*.46-i*.1,n=norm(add([0,1,0],mul(r,s*(.12+i*.2)))),X=norm(flat(r,n));put('box',axes(P(s*x,y,z),X,n,cross(X,n),[.5,.035,.46]),Q[(i+j)%3],e)}
@@ -1376,7 +1386,7 @@ function draw(t,eye,f,up){
 let toastT=0,flash=0,left=0,itTime=0,tagsOnMe=0,myTags=0,bonks=0;
 const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;toastT=1.4};
 const mapBgs=AREAS.map(a=>{const m=document.createElement('canvas');m.width=m.height=300;const x=m.getContext('2d'),k=150/(a.a+1);x.translate(150,150);x.scale(k,k);if(a===AREAS[1]){x.fillStyle='#090d1c';for(let u=-50;u<50;u+=.7)for(let v=-50;v<50;v+=.7)if(crackAt(u,v).d<0)x.fillRect(u,v,.8,.8)}
-  for(const s of a.sol){if(s.t===2||(s.c&&s.h[0]>23))continue;if(s.t===3){x.strokeStyle='#4f9aa3';x.lineWidth=.7;for(let q=0;q<60;q++){const an=q/60*6.2832;if(s.doors.some(o=>o.y0<1&&Math.abs(Math.atan2(Math.sin(an-o.a),Math.cos(an-o.a)))<o.w))continue;x.beginPath();x.arc(s.x-a.x,s.z-a.z,(s.r+s.R)/2,an-.06,an+.06);x.stroke()}continue}x.fillStyle=s.pass?'#6f5a5c':'#5d7bab';x.beginPath();if(s.t===1)x.arc(s.x-a.x,s.z-a.z,s.r,0,7);else{x.save();x.translate(s.c[0]-a.x,s.c[2]-a.z);x.rotate(-Math.atan2(s.sn,s.cs));x.rect(-s.h[0],-s.h[2],s.h[0]*2,s.h[2]*2);x.restore()}x.fill()}return m});
+  for(const s of a.sol){if(s.t===2||s.t===4||(s.c&&s.h[0]>23))continue;if(s.t===3){x.strokeStyle='#4f9aa3';x.lineWidth=.7;for(let q=0;q<60;q++){const an=q/60*6.2832;if(s.doors.some(o=>o.y0<1&&Math.abs(Math.atan2(Math.sin(an-o.a),Math.cos(an-o.a)))<o.w))continue;x.beginPath();x.arc(s.x-a.x,s.z-a.z,(s.r+s.R)/2,an-.06,an+.06);x.stroke()}continue}x.fillStyle=s.pass?'#6f5a5c':'#5d7bab';x.beginPath();if(s.t===1)x.arc(s.x-a.x,s.z-a.z,s.r,0,7);else{x.save();x.translate(s.c[0]-a.x,s.c[2]-a.z);x.rotate(-Math.atan2(s.sn,s.cs));x.rect(-s.h[0],-s.h[2],s.h[0]*2,s.h[2]*2);x.restore()}x.fill()}return m});
 const pool=[];
 function labels(){let n=0;const W=innerWidth,H=innerHeight,put=(p,text,cls)=>{const v=lastV,w=v[3]*p[0]+v[7]*p[1]+v[11]*p[2]+v[15];if(w<.5)return;const x=(v[0]*p[0]+v[4]*p[1]+v[8]*p[2]+v[12])/w,y=(v[1]*p[0]+v[5]*p[1]+v[9]*p[2]+v[13])/w;if(Math.abs(x)>1.1||Math.abs(y)>1.1)return;
     const e=pool[n]||(pool[n]=$('labels').appendChild(document.createElement('div')));n++;e.className=cls;if(e.textContent!==text)e.textContent=text;e.style.display='';e.style.transform=`translate(${((x+1)/2*W).toFixed(1)}px,${((1-y)/2*H).toFixed(1)}px) translate(-50%,-100%)`};
